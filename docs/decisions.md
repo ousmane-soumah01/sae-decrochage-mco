@@ -7,6 +7,12 @@ Les valeurs elles-mêmes sont dans `config.yaml`.
 
 ## Données
 
+**Base statistique de la SAE, et non la base administrative** *(05/11/2026)*
+La DREES publie deux bases de la SAE. Pour étudier des évolutions, elle recommande la base statistique : « les analyses des évolutions doivent être réalisées uniquement avec les bases statistiques, qui intègrent un maximum d'informations et de retraitements » (note méthodologique SAE 2023, DREES, 10/01/2025, p. 3). Notre cible est une évolution d'une année à l'autre.
+
+**Période 2013-2025** *(06/11/2026)*
+2013 est la première année de la collecte actuelle : la DREES parle de « la dernière refonte de la SAE (collecte rénovée à partir de la SAE 2013) » (synthèse méthodologique « Les modifications des bases statistiques 2013 à 2020 », juillet 2022). 2025 est la dernière base publiée (04/11/2026). Comme il faut connaître t+1, les passages vont de t = 2013 à t = 2024.
+
 **Encodage des fichiers : Windows-1252 de 2013 à 2024, UTF-8 en 2025**
 Ces valeurs viennent de l'exploration des archives faite au départ du projet ; elles sont démontrées par `scripts/01_extraire.py`, avant toute lecture. Pour chacun des 91 fichiers extraits, 7 encodages sont essayés (UTF-8, UTF-16, Windows-1252, Latin-1, ISO-8859-15, CP850, Mac Roman) et seuls sont gardés ceux qui donnent un en-tête correct (colonnes `AN` et `FI`) et un texte plausible (aucun caractère invisible, aucun caractère étranger au français). Résultat (`resultats/01_qualite_donnees/tableaux/encodages.csv`) :
 - 2013 à 2024 : Windows-1252 marche pour tous les fichiers de chaque année ; en 2017 et 2020, Latin-1 et ISO-8859-15 marchent aussi (aucun fichier de ces années ne contient les caractères qui les distinguent, comme « ’ » ou « Œ ») ;
