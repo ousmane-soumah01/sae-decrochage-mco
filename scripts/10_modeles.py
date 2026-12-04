@@ -1,0 +1,284 @@
+"""Étape 10 : les 18 modèles, au niveau 1 (réglages fixes) puis au niveau 2 (grille imbriquée).
+
+Lancement, depuis la racine du dépôt (après scripts/08_references.py) :
+    python scripts/10_modeles.py --modele lda --niveau 1
+    python scripts/10_modeles.py --famille parametriques --niveau 2
+    python scripts/10_modeles.py --modele tous --niveau 1
+Modèles, préparations et grilles : src/modeles.py (plan validé le 20/11/2026).
+
+Pour chaque modèle (validation croisée par année, entraînement seulement, test jamais lu) :
+  - une expérience dans le journal (E003, E004…) : scores de validation et d'entraînement pli par
+    pli, réglages choisis et paramètres appris (parametres/<id>.json) ; une expérience déjà faite
+    avec le même code commité et la même table n'est pas recalculée ;
+  - le diagnostic du sur-apprentissage, sur la moyenne des plis d'au moins 3 années d'entraînement
+    (decoupage.annees_min_choix_modele) : PR-AUC moyenne d'entraînement, de validation, et leur écart,
+    à côté du hasard (E001) et de la règle naïve (E002), avec bat_la_regle_naive ;
+  - la courbe d'apprentissage : entraînement et validation le long des 7 plis ;
+  - niveau 2 : la courbe de complexité, entraînement et validation internes pour chaque réglage de
+    la grille, dans le dernier pli (le plus grand entraînement), avec le réglage retenu.
+Produit, dans resultats/06_modeles/ (ou --sortie) :
+  - journal_experiences.csv, scores_par_pli.csv, parametres/<id>.json ;
+  - tableaux/diagnostic_modeles.csv : une ligne par expérience, relu dans le journal ;
+  - figures/apprentissage_<id>.png, figures/complexite_<id>.png.
+"""
+
+import argparse
+import datetime
+import json
+import sys
+import time
+import warnings
+from collections import Counter
+from pathlib import Path
+
+# Affichage en UTF-8 : sinon les accents sont abîmés dans le terminal de Git Bash.
+sys.stdout.reconfigure(encoding="utf-8")
+
+# La racine du dépôt passe en premier dans le chemin de Python (imports « from src... »).
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import matplotlib  # noqa: E402
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from src.config import charger_config, chemin_donnees, racine_projet  # noqa: E402
+from src.decoupage import plis_par_annee  # noqa: E402
+from src.evaluation import (FICHIER_JOURNAL, FICHIER_SCORES, ajouter_au_journal, bat_la_regle_naive,  # noqa: E402
+                            empreinte, evaluer_par_pli, resumer, version_du_code)
+from src.modeles import ajouter_annee_avant, catalogue, construire, fabrique_predire  # noqa: E402
+
+FAMILLES = {
+    "base": ["regression_lineaire", "logistique"],
+    "parametriques": ["lda", "lda_retrecissement", "qda", "bayes_naif"],
+    "locaux": ["knn", "parzen", "acp_knn"],
+    "regularises": ["ridge", "lasso", "elasticnet", "acp_logistique"],
+    "arbres": ["cart", "bagging", "foret", "adaboost", "gradient_boosting"],
+}
+BLEU, ORANGE, GRIS, GRILLE = "#2a78d6", "#eb6834", "#6b6a64", "#e6e5e0"
+
+
+def prochain_id(journal):
+    """E003, E004… : un numéro de plus que le plus grand déjà pris (jamais réutilisé)."""
+    numeros = [int(i[1:]) for i in journal["id"]] if len(journal) else [0]
+    return f"E{max(numeros) + 1:03d}"
+
+
+def deja_fait(journal, modele, niveau, commit, modifie, empreinte_table):
+    """Même modèle, même niveau, même code commité, même table : on ne recalcule pas."""
+    if modifie or not len(journal):
+        return None
+    j = journal[(journal["modele"] == modele) & (journal["commit"] == commit)
+                & (journal["empreinte_table"] == empreinte_table)
+                & (journal["code_modifie_non_commite"].astype(str) == "False")]
+    j = j[j["reglages"].map(lambda r: json.loads(r).get("niveau")) == niveau]
+    return j["id"].iloc[0] if len(j) else None
+
+
+def reglages_niveau_1(nom, graine):
+    """Réglages du modèle au niveau 1 (ceux que la grille du niveau 2 peut changer)."""
+    pipe, grille = construire(nom, graine), catalogue(graine)[nom][2]
+    p = pipe.get_params()
+    return {k: (str(p[k]) if not isinstance(p[k], (int, float, str, type(None))) else p[k]) for k in grille}
+
+
+def resume_avertissements(avertissements):
+    compte = Counter(str(a.message).split("\n")[0][:90] for a in avertissements)
+    return " ; ".join(f"{n} x {m}" for m, n in compte.most_common(3))
+
+
+def diagnostic(id_, scores, references, annees_min, plis_gagnes_min):
+    """PR-AUC moyenne d'entraînement et de validation sur les plis comptés, écart, repères."""
+    s = scores[scores["id"] == id_]
+    val, entr = s[s["population"] == "toutes"], s[s["population"] == "toutes_entrainement"]
+    comptes = val["annees_entrainement"] >= annees_min
+    ligne = {"id": id_, "plis_comptes": int(comptes.sum()),
+             "pr_auc_entrainement": entr.loc[entr["annees_entrainement"] >= annees_min, "pr_auc"].mean(),
+             "pr_auc_validation": val.loc[comptes, "pr_auc"].mean()}
+    ligne["ecart_entrainement_validation"] = ligne["pr_auc_entrainement"] - ligne["pr_auc_validation"]
+    for ref in ("E001", "E002"):
+        r = references[(references["id"] == ref) & (references["population"] == "toutes")]
+        ligne[f"pr_auc_validation_{ref}"] = r.loc[r["annees_entrainement"] >= annees_min, "pr_auc"].mean()
+    naive = references[references["id"] == "E002"]
+    ligne.update(bat_la_regle_naive(s, naive, annees_min, plis_gagnes_min))
+    ligne["roc_auc_validation"] = val.loc[comptes, "roc_auc"].mean()
+    ligne["brier_validation"] = val.loc[comptes, "brier"].mean()
+    return ligne
+
+
+def figure_apprentissage(id_, nom, scores, references, dossier):
+    s = scores[scores["id"] == id_]
+    fig, ax = plt.subplots(figsize=(7.5, 4.2))
+    for population, couleur, libelle in (("toutes_entrainement", ORANGE, "entraînement"),
+                                         ("toutes", BLEU, "validation")):
+        d = s[s["population"] == population]
+        ax.plot(d["annees_entrainement"], d["pr_auc"], marker="o", markersize=5, linewidth=2, color=couleur,
+                label=libelle)
+    for ref, style, libelle in (("E002", "--", "règle naïve (validation)"), ("E001", ":", "hasard (validation)")):
+        r = references[(references["id"] == ref) & (references["population"] == "toutes")]
+        ax.plot(r["annees_entrainement"], r["pr_auc"], linestyle=style, color=GRIS, linewidth=1.5, label=libelle)
+    ax.set_xlabel("années d'entraînement (un point par pli)", color=GRIS)
+    ax.set_ylabel("PR-AUC", color=GRIS)
+    ax.set_ylim(0, None)
+    ax.grid(axis="y", color=GRILLE)
+    ax.set_axisbelow(True)
+    for cote in ("top", "right"):
+        ax.spines[cote].set_visible(False)
+    ax.legend(frameon=False, fontsize=8)
+    ax.set_title(f"{id_} · {nom} : courbe d'apprentissage", fontsize=10)
+    fig.tight_layout()
+    fig.savefig(dossier / f"apprentissage_{id_}.png", dpi=120)
+    plt.close(fig)
+
+
+# Réglage qui porte la complexité (abscisse de la courbe), et sens dans lequel le modèle se complique.
+AXE_COMPLEXITE = {
+    "lda_retrecissement": ("shrinkage", "plus simple →"), "qda": ("reg_param", "plus simple →"),
+    "bayes_naif": ("var_smoothing", "plus simple →"), "knn": ("n_neighbors", "plus simple →"),
+    "parzen": ("largeur", "plus simple →"), "acp_knn": ("n_neighbors", "plus simple →"),
+    "ridge": ("C", "plus complexe →"), "lasso": ("C", "plus complexe →"), "elasticnet": ("C", "plus complexe →"),
+    "acp_logistique": ("n_components", "plus complexe →"), "cart": ("ccp_alpha", "plus simple →"),
+    "bagging": ("max_samples", "plus complexe →"), "foret": ("min_samples_leaf", "plus simple →"),
+    "adaboost": ("learning_rate", "plus complexe →"), "gradient_boosting": ("learning_rate", "plus complexe →"),
+}
+
+
+def figure_complexite(id_, nom, parametres, dossier):
+    """Dernier pli (le plus grand entraînement) : entraînement et validation internes le long du réglage
+    de complexité ; un panneau par valeur des autres réglages ; le réglage retenu est marqué."""
+    dernier = parametres[-1]
+    essais = dernier.get("essais_internes")
+    if not essais or len(essais) < 2 or nom not in AXE_COMPLEXITE:
+        return
+    axe, sens = AXE_COMPLEXITE[nom]
+    lignes = pd.DataFrame([{**{k.split("__")[-1]: str(v) for k, v in e["reglages"].items()},
+                            "entr": e["pr_auc_entrainement_interne"], "val": e["pr_auc_interne"],
+                            "retenu": e["reglages"] == dernier["reglages_choisis"]} for e in essais])
+    autres = [c for c in lignes.columns if c not in (axe, "entr", "val", "retenu")]
+    groupes = list(lignes.groupby(autres, sort=False)) if autres else [((), lignes)]
+    n = len(groupes)
+    colonnes = min(n, 4)
+    rangs = int(np.ceil(n / colonnes))
+    fig, axes = plt.subplots(rangs, colonnes, figsize=(3.6 * colonnes + 0.6, 3.1 * rangs + 0.9), squeeze=False,
+                             sharey=True)
+    haut = max(lignes["entr"].max(), lignes["val"].max()) * 1.12
+    for k, (cle, g) in enumerate(groupes):
+        ax = axes[k // colonnes][k % colonnes]
+        x = np.arange(len(g))
+        ax.plot(x, g["entr"], marker="o", markersize=4, linewidth=1.8, color=ORANGE, label="entraînement interne")
+        ax.plot(x, g["val"], marker="o", markersize=4, linewidth=1.8, color=BLEU, label="validation interne")
+        for i in np.flatnonzero(g["retenu"].to_numpy()):
+            ax.axvline(i, color=GRIS, linestyle="--", linewidth=1)
+            ax.text(i, haut * 0.97, " retenu", fontsize=8, color=GRIS, va="top")
+        ax.set_xticks(x)
+        ax.set_xticklabels(g[axe], rotation=45, ha="right", fontsize=7)
+        ax.set_xlabel(f"{axe}  ({sens})", fontsize=8, color=GRIS)
+        cle = cle if isinstance(cle, tuple) else (cle,)
+        ax.set_title(", ".join(f"{a}={v}" for a, v in zip(autres, cle)) or nom, fontsize=8)
+        ax.set_ylim(0, haut)
+        ax.grid(axis="y", color=GRILLE)
+        ax.set_axisbelow(True)
+        for cote in ("top", "right"):
+            ax.spines[cote].set_visible(False)
+    for k in range(n, rangs * colonnes):
+        axes[k // colonnes][k % colonnes].set_visible(False)
+    axes[0][0].set_ylabel("PR-AUC", color=GRIS)
+    axes[0][0].legend(frameon=False, fontsize=7, loc="lower left")
+    fig.suptitle(f"{id_} · {nom} : courbe de complexité (pli de {dernier['annee_validee']}, "
+                 f"{essais[0]['plis_internes']} plis internes)", fontsize=10)
+    fig.tight_layout()
+    fig.savefig(dossier / f"complexite_{id_}.png", dpi=120)
+    plt.close(fig)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    choix = parser.add_mutually_exclusive_group(required=True)
+    choix.add_argument("--modele", help="nom d'un modèle de src/modeles.py, ou « tous »")
+    choix.add_argument("--famille", choices=list(FAMILLES))
+    parser.add_argument("--niveau", type=int, choices=[1, 2], required=True)
+    parser.add_argument("--sortie", help="dossier des résultats (défaut : resultats/06_modeles)")
+    args = parser.parse_args()
+
+    config = charger_config()
+    racine, graine = racine_projet(), config["projet"]["graine"]
+    d = config["decoupage"]
+    noms = (FAMILLES[args.famille] if args.famille else list(catalogue(graine)) if args.modele == "tous"
+            else [args.modele])
+    inconnus = [n for n in noms if n not in catalogue(graine)]
+    if inconnus:
+        sys.exit(f"Modèle inconnu : {inconnus} ; modèles : {list(catalogue(graine))}")
+
+    chemin_table = chemin_donnees(config, "dossier_preparees") / "modelisation_mco.parquet"
+    table = pd.read_parquet(chemin_table)
+    panel = pd.read_parquet(chemin_donnees(config, "dossier_preparees") / "panel_mco.parquet")
+    entrainement = table[table["partie"] == "entrainement"].sort_values(["t", "fi"]).reset_index(drop=True)
+    entrainement = ajouter_annee_avant(entrainement, panel)
+    plis = plis_par_annee(entrainement["t"].to_numpy(), d["annees_min_entrainement"])
+    dossier = Path(args.sortie) if args.sortie else racine / "resultats" / "06_modeles"
+    tableaux, figures = dossier / "tableaux", dossier / "figures"
+    tableaux.mkdir(parents=True, exist_ok=True)
+    figures.mkdir(parents=True, exist_ok=True)
+    commit, modifie = version_du_code(racine)
+    signature = empreinte(chemin_table)
+    print(f"Entraînement : {len(entrainement)} lignes, {len(plis)} plis ; niveau {args.niveau} ; code {commit}"
+          f"{' (modifié, non commité : essai, ne compte pas pour le choix)' if modifie else ''}")
+
+    def lire(fichier):
+        return pd.read_csv(dossier / fichier, dtype={"id": str}) if (dossier / fichier).exists() else pd.DataFrame()
+
+    journal_officiel = racine / "resultats" / "06_modeles"
+    references = pd.read_csv(journal_officiel / FICHIER_SCORES)
+    references = references[references["id"].isin(["E001", "E002"])]
+
+    for nom in noms:
+        journal = lire(FICHIER_JOURNAL)
+        fait = deja_fait(journal, nom, args.niveau, commit, modifie, signature)
+        if fait:
+            print(f"{nom} (niveau {args.niveau}) : déjà fait ({fait}), ni recalculé ni remplacé")
+            continue
+        id_ = prochain_id(pd.concat([journal, pd.read_csv(journal_officiel / FICHIER_JOURNAL, dtype={"id": str})]))
+        debut = time.time()
+        with warnings.catch_warnings(record=True) as avertissements:
+            warnings.simplefilter("always")
+            predire = fabrique_predire(nom, args.niveau, graine, d["annees_min_choix_modele"])
+            scores, parametres = evaluer_par_pli(entrainement, plis, predire, entrainement_aussi=True)
+        duree = time.time() - debut
+        preparation = catalogue(graine)[nom][0]
+        experience = {"id": id_, "date": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "commit": commit,
+                      "code_modifie_non_commite": modifie, "empreinte_table": signature, "modele": nom,
+                      "reglages": json.dumps({"niveau": args.niveau, **reglages_niveau_1(nom, graine)}, default=str),
+                      "preparation": preparation, "graine": graine,
+                      **{k: round(v, 4) for k, v in resumer(scores, d["annees_min_choix_modele"]).items()},
+                      "commentaire": f"niveau {args.niveau} ; {duree:.0f} s"
+                                     + (f" ; avertissements : {resume_avertissements(avertissements)}"
+                                        if avertissements else "")}
+        ajouter_au_journal(dossier, experience, scores.round(4), json.loads(json.dumps(parametres, default=str)))
+        tous_scores = lire(FICHIER_SCORES)
+        figure_apprentissage(id_, nom, tous_scores, references, figures)
+        if args.niveau == 2:
+            figure_complexite(id_, nom, json.loads(json.dumps(parametres, default=str)), figures)
+        diag = diagnostic(id_, tous_scores, references, d["annees_min_choix_modele"], d["plis_gagnes_min"])
+        print(f"{id_} {nom} (niveau {args.niveau}, {duree:.0f} s) : PR-AUC entraînement "
+              f"{diag['pr_auc_entrainement']:.3f}, validation {diag['pr_auc_validation']:.3f} "
+              f"(écart {diag['ecart_entrainement_validation']:.3f}) ; règle naïve {diag['pr_auc_validation_E002']:.3f}"
+              f" ; plis gagnés {diag['plis_gagnes']}/{diag['plis_comptes']} ; retenu : {diag['retenu']}")
+
+    # Tableau du diagnostic, relu dans le journal : une ligne par expérience de modèle
+    journal, tous_scores = lire(FICHIER_JOURNAL), lire(FICHIER_SCORES)
+    modeles = journal[~journal["id"].isin(["E001", "E002"])]
+    if len(modeles):
+        lignes = [{**diagnostic(i, tous_scores, references, d["annees_min_choix_modele"], d["plis_gagnes_min"]),
+                   "modele": m, "niveau": json.loads(r).get("niveau"), "code_modifie_non_commite": c}
+                  for i, m, r, c in zip(modeles["id"], modeles["modele"], modeles["reglages"],
+                                        modeles["code_modifie_non_commite"])]
+        tableau = pd.DataFrame(lignes)
+        colonnes = ["id", "modele", "niveau"] + [c for c in tableau.columns if c not in ("id", "modele", "niveau")]
+        tableau[colonnes].round(4).to_csv(tableaux / "diagnostic_modeles.csv", index=False)
+        print(f"\nDiagnostic : {tableaux / 'diagnostic_modeles.csv'} ; figures : {figures}")
+
+
+if __name__ == "__main__":
+    main()

@@ -21,3 +21,6 @@ venv/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Modèles sauvegardés (joblib) : régénérés à partir du journal, sauf le modèle final
+modeles/

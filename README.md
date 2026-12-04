@@ -81,6 +81,7 @@ python scripts/07_exploration.py     # exploration des variables, sur l'entraîn
 Rscript -e "rmarkdown::render('scripts/07_acp.Rmd', output_dir = 'resultats/03_exploration', output_file = 'acp_normee.html')"  # ACP normée (R)
 python scripts/08_references.py      # références à battre (hasard, règle naïve) dans le journal
 python scripts/09_cases_vides.py     # cases vides : mécanisme, méthodes comparées, règle retenue (~25 min)
+python scripts/10_modeles.py --famille parametriques --niveau 1   # modèles, une famille ou un modèle à la fois
 python -m pytest                     # tests unitaires et d'intégration
 ```
 
@@ -99,6 +100,7 @@ flowchart LR
     G --> H["07 · Exploration<br/>entraînement seulement"]
     G --> I["08 · Références<br/>journal des expériences"]
     G --> J["09 · Cases vides<br/>méthodes comparées"]
+    I --> K["10 · Modèles<br/>niveaux 1 et 2, diagnostic"]
 ```
 
 ## Organisation du dépôt
