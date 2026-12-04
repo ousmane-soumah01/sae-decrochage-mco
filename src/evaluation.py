@@ -106,7 +106,7 @@ def version_du_code(racine):
 def ajouter_au_journal(dossier, experience, scores_par_pli, parametres):
     """Ajoute une expérience au journal, sans jamais rien effacer.
 
-    dossier : resultats/05_modeles ; experience : une ligne du journal (dict, avec la clé « id ») ;
+    dossier : resultats/06_modeles ; experience : une ligne du journal (dict, avec la clé « id ») ;
     scores_par_pli : sortie d'evaluer_par_pli ; parametres : paramètres appris (liste), écrits
     dans parametres/<id>.json. Refuse un identifiant déjà présent dans le journal ou les paramètres.
     """

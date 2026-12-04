@@ -80,6 +80,7 @@ python scripts/06_dictionnaire.py    # dictionnaire des colonnes du panel
 python scripts/07_exploration.py     # exploration des variables, sur l'entraînement seulement
 Rscript -e "rmarkdown::render('scripts/07_acp.Rmd', output_dir = 'resultats/03_exploration', output_file = 'acp_normee.html')"  # ACP normée (R)
 python scripts/08_references.py      # références à battre (hasard, règle naïve) dans le journal
+python scripts/09_cases_vides.py     # cases vides : mécanisme, méthodes comparées, règle retenue (~25 min)
 python -m pytest                     # tests unitaires et d'intégration
 ```
 
@@ -97,6 +98,7 @@ flowchart LR
     E --> G["05 · Table de modélisation<br/>passages évalués × variables en t"]
     G --> H["07 · Exploration<br/>entraînement seulement"]
     G --> I["08 · Références<br/>journal des expériences"]
+    G --> J["09 · Cases vides<br/>méthodes comparées"]
 ```
 
 ## Organisation du dépôt
@@ -105,7 +107,7 @@ flowchart LR
 sae-decrochage-mco/
 ├── config.yaml          paramètres du projet (années, seuils, règles de la cible)
 ├── donnees/             liste des sources ; brutes/, extraites/, preparees/ non versionnés
-├── src/                 fonctions réutilisables : chargement, qualité, nettoyage, panel, activité, cible
+├── src/                 fonctions réutilisables : chargement, qualité, nettoyage, panel, activité, cible, cases vides
 ├── scripts/             étapes numérotées, à lancer dans l'ordre
 ├── tests/
 │   ├── unitaires/       une fonction à la fois
@@ -131,6 +133,7 @@ sae-decrochage-mco/
 - [x] Découpage dans le temps et règles d'évaluation
 - [x] Table de modélisation, exploration et variables
 - [x] Journal des expériences et références à battre (hasard, règle naïve)
+- [x] Cases vides : mécanisme, méthodes comparées, règle retenue
 - [ ] Modèles et évaluation
 - [ ] Application et rapport
 

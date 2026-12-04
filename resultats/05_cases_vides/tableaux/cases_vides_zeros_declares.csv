@@ -1,0 +1,9 @@
+cas,lignes,y1
+lit_med = 0 avec jou_med > 0,88,0.022727272727272728
+pla_med = 0 avec sejhp_med > 0,437,0.05034324942791762
+lit_chi = 0 avec jou_chi > 0,41,0.17073170731707318
+pla_chi = 0 avec sejhp_chi > 0,33,0.18181818181818182
+lit_obs = 0 avec jou_obs > 0,87,0.10344827586206896
+pla_obs = 0 avec sejhp_obs > 0,537,0.03165735567970205
+lit_mco = 0 avec jou_mco > 0,6,0.6666666666666666
+pla_mco = 0 avec sejhp_mco > 0,96,0.11458333333333333

@@ -176,7 +176,49 @@ La table générale ne change pas ; les modèles à arbres gardent les cases vid
 - **journées, séjours de complète et venues vides → 0** (`jou_*`, `sejhc_*`, `sejhp_*`) : la capacité correspondante vaut 0 (pour `sejhp_*`, 67 cas sur 68) ; l'établissement n'a pas cette activité ;
 - **capacité vide → valeur de remplacement + indicateur « non déclaré »** (`lit_*`, `jli_*`, `pla_*`) : dans 100 % des cas l'activité correspondante est positive (par exemple les 299 `pla_obs` et les 229 `pla_med` vides), puisque la décision 1 du nettoyage a déjà mis à 0 les capacités vides d'activité nulle ; mettre 0 créerait de fausses incohérences (« 0 place, 2 000 venues ») ;
 - **séjours de 0 jour (`sej0_*`)** : vide → 0 quand l'établissement n'a pas de lit dans la discipline (37 cases sur 53) ; sinon (16 cases), **valeur de remplacement + indicateur « non déclaré »**. Pré-analyse (`sej0_vides_avec_lits.csv`) : ces 16 absences ne sont pas dues au hasard, 11 tombent en 2024 ; et chacun de ces établissements déclare des séjours de 0 jour les autres années (de 0,3 % à 46,2 % de ses séjours de complète, médiane 7,2 %). 0 serait donc faux. La valeur de remplacement n'utilise que les années passées de l'établissement (2025 pour une ligne de 2024 serait une fuite).
-Les valeurs de remplacement sont calculées dans chaque pli, sur l'entraînement seulement. À vérifier avant le test final : `sej0_mco` entre dans l'activité, où une case vide compte pour 0 ; 4 cases `sej0_mco` vides avec des lits sous-estiment un peu l'activité de leur ligne.
+Les valeurs de remplacement sont calculées dans chaque pli, sur l'entraînement seulement. À vérifier avant le test final : `sej0_mco` entre dans l'activité, où une case vide compte pour 0 ; 4 cases `sej0_mco` vides avec des lits sous-estiment un peu l'activité de leur ligne. La valeur de remplacement est fixée le 04/12/2026 (bloc suivant).
+
+**Cases vides : la capacité de l'année d'avant quand elle est déclarée, sinon la médiane et un indicateur ; les arbres gardent les cases vides** *(validé le 04/12/2026)*
+Complète la décision du 14/11 et ferme le point « valeur de remplacement ». Méthode : cours de J. Park (*Missing data and imputation*, ch. 4), puis la littérature sur la prédiction avec des cases vides (Sperrin et al., 2020 ; Josse et al., 2024 ; Le Morvan et al., 2021 et 2025 ; Perez-Lebel et al., 2022 ; Van Ness et al., 2023). Le cours vise l'estimation sans biais ; pour prédire, le but est autre : la même règle doit s'appliquer telle quelle à l'entraînement et en usage réel, et une case vide peut être une information. Tout est recalculé par `scripts/09_cases_vides.py` sur les 11 587 lignes d'entraînement (validation croisée par année, 7 plis ; le test n'est jamais lu) ; tableaux dans `resultats/05_cases_vides/tableaux/` ; règles dans `src/cases_vides.py`. Ces essais de préparation ne sont pas dans le journal des expériences, qui enregistre les modèles.
+
+*Quatre sortes de cases vides, quatre traitements* (`cases_vides_types.csv`, `cases_vides_zeros_declares.csv`).
+- **A. Le ratio n'existe pas** (taux d'occupation, durée moyenne de séjour, parts de journées : 135 à 145 cases). Sur les 135 taux d'occupation vides, 133 ont un dénominateur nul : sites sans hospitalisation complète, rien à retrouver ; 2 ont des journées exploitables vides. Les 8 parts de partielle vides viennent de séjours non déclarés (37,5 % de y = 1). Modèles linéaires : médiane du pli + indicateur ; arbres : case vide gardée.
+- **B. La capacité n'est pas déclarée** (`lit_*`, `jli_*`, `pla_*` : 783 cases sur 563 lignes ; l'activité correspondante est toujours positive). Traitement ci-dessous.
+- **C. La capacité est déclarée à 0 avec de l'activité** (par exemple 537 lignes `pla_obs` = 0 avec des venues, 437 lignes `pla_med` = 0) : ce n'est pas une case vide mais une déclaration au 31 décembre. Le 0 est gardé, avec l'indicateur `inc_*` ; le remplacer effacerait le signal d'une fermeture (`lit_mco` = 0 avec des journées : 6 lignes, 66,7 % de y = 1 ; `lit_chi` = 0 : 41 lignes, 17,1 %).
+- **D. L'activité n'est pas déclarée.** 86 cases passent à 0 : les 70 journées, séjours de complète et venues vides ont tous une capacité nulle (décision du 14/11), et 16 séjours de 0 jour n'ont pas de lit dans la discipline (décision du 19/11). Les 7 séjours de 0 jour vides avec des lits et les 9 séances vides (`sea_mco`) : médiane du pli + indicateur.
+
+*Le mécanisme : les cases vides ne sont pas dues au hasard* (`cases_vides_mecanisme.csv`, `cases_vides_persistance.csv`, `cases_vides_little.csv`). Test de Little sur les capacités et activités les plus concernées (échelle log) : d² = 3 795, 230 degrés de liberté, 28 motifs, p < 0,001. Le fait qu'une case soit vide se prévoit à partir de la taille, du statut, de la catégorie, de la région, de l'année et des indicateurs : AUC de 0,52 (`pla_chi`, 10 cases) à 0,97. À taille égale, une capacité vide annonce un décrochage pour `lit_med` (17,5 % de y = 1 contre 5,2 % ; p = 0,004), `lit_chi` (27,3 %, p = 0,013) et `pla_med` (8,6 %, p = 0,011), mais pas pour `pla_obs` ni `jli_med`. Une case vide le reste souvent : vide l'année d'après dans 17 à 55 % des cas, contre moins de 1 % pour une case remplie. Comme le dit le cours, les données observées ne permettent pas de distinguer MAR et MNAR.
+
+*Règle pour une capacité vide (modèles linéaires et à distances).*
+1. Si le site existe en t−1 et y a déclaré cette capacité, 0 compris : on prend la valeur déclarée au 31 décembre de t−1, et l'indicateur « non déclaré » vaut 0. La capacité au 31 décembre se prolonge le 1er janvier ; c'est la suite logique de la déclaration de l'établissement. Seule l'année passée est lue : en usage réel, la SAE de t−1 est connue.
+2. Sinon (site absent en t−1, ou case déjà vide en t−1) : médiane des valeurs déclarées de la colonne sur l'entraînement du pli, et indicateur « non déclaré » = 1.
+
+Recensement (`cases_vides_annee_avant.csv`) : la règle 1 s'applique à 267 des 783 capacités vides (34 %), dont 221 valent 0 en t−1 et 46 sont positives ; les 516 autres sont des sites absents en t−1 (195) ou des cases déjà vides en t−1 (321). Continuité (`cases_vides_continuite.csv`), sur les lignes où t et t−1 sont déclarés : capacité identique dans 60 à 81 % des cas pour les lits et les places, 35 à 45 % pour les journées exploitables ; écart de 10 % au plus dans 77 à 89 % des cas. Contrôle avec l'année d'après, jamais utilisée par le modèle : quand t−1 et t+1 sont déclarés autour d'une case vide (178 cas), t+1 égale t−1 dans 111 cas.
+
+Exemple : `pla_med` déclaré 4, 10, vide, 2 et 6 dans un entraînement de cinq établissements, le troisième sans déclaration en t−1 : il reçoit la médiane de (2, 4, 6, 10), soit 5, et `vide_pla_med` = 1 ; s'il avait déclaré 3 places en t−1, il recevrait 3 et `vide_pla_med` = 0. La médiane ne sert qu'à remplir la case : dans un modèle linéaire, le coefficient de l'indicateur corrige l'écart entre la médiane et la valeur inconnue (médiane ou 0 + indicateur : PR-AUC 0,182 et 0,183). Un indicateur par colonne qui a des cases vides dans l'entraînement du pli ; deux colonnes toujours vides ensemble partagent le même.
+
+*Arbres : les cases vides sont gardées*, activité comprise. Le gradient boosting choisit, à chaque coupure, de quel côté envoyer les cases vides (Josse et al., 2024).
+
+*Méthodes comparées.* Qualité de l'imputation (`cases_vides_masquage.csv`) : on masque des cases de lignes complètes selon les vrais motifs, au hasard puis selon la probabilité d'avoir une case vide (5 répétitions). Les k plus proches voisins retrouvent le mieux les vraies valeurs (distance d'énergie 0,10), puis le ratio métier, les forêts (type missForest) et MICE (0,14 à 0,15) ; la médiane et le 0 donnent la même valeur à toutes les cases (écart-type imputé nul). Retrouver la vraie valeur n'aide pourtant pas à prédire. Prédiction (`cases_vides_prediction.csv`, `cases_vides_prediction_ecarts.csv`) : logistique L2 et gradient boosting à réglages fixes, PR-AUC moyenne sur les 7 plis, écart pli par pli à la référence de chaque modèle :
+
+| Méthode | Logistique | Gradient boosting |
+|---|--:|--:|
+| cas complets (lignes sans case vide) | 0,167 (−0,016 ; meilleure sur 1 pli sur 7) | 0,178 |
+| médiane sans indicateur | 0,182 | 0,176 |
+| médiane + indicateur | 0,182 (référence) | 0,171 |
+| 0, ratio métier, LOCF, k plus proches voisins, MICE, MICE multiple, forêts (+ indicateur) | 0,182 à 0,183 | 0,173 à 0,182 |
+| cases vides gardées | — | **0,182** (référence) |
+| **capacité de t−1, sinon médiane + indicateur (règle retenue)** | **0,186** | 0,171 |
+
+Règle retenue, logistique, comparée à la médiane + indicateur : PR-AUC 0,182 → 0,186 (+0,004, écart-type entre plis 0,005, meilleure sur 6 plis sur 7) ; ROC-AUC 0,766 → 0,769 ; Brier 0,0477 → 0,0476 ; décrochages +0,003 (6 plis sur 7) ; sorties +0,014 (5 plis sur 7, très variable : peu de sorties par pli).
+Variantes écartées :
+- reprendre t−1 seulement s'il est positif : −0,0004 (meilleure sur 1 pli sur 7) ; le 0 de l'année d'avant porte l'information (des venues sans place dédiée, type C) ;
+- reprendre t−1 en gardant l'indicateur à 1 : +0,0005 (3 plis sur 7) ; l'indicateur doit ne garder que les vrais inconnus (premières déclarations, cases vides plus d'un an) ;
+- LOCF sur toutes les années passées : +0,001 ; la valeur passée est vide ou nulle dans la plupart des cas ;
+- MICE, MICE multiple et forêts : pas de gain, 14 à plus de 100 fois plus lents, et un modèle d'imputation de plus à maintenir ;
+- pour les arbres, toute imputation fait perdre (de −0,0001 pour LOCF à −0,012 pour la médiane) ; reprendre t−1 puis garder les autres cases vides : −0,007 (2 plis sur 7).
+
+Limite : une vingtaine de variantes ont été comparées sur les mêmes plis, la meilleure peut l'être un peu par chance. Le gain est modeste ; il sera confirmé ou non par le test final, fait une seule fois.
 
 **Battre le hasard, pli par pli** *(validé le 14/11/2026)*
 À l'entraînement, 5,54 % des lignes ont y = 1 : un modèle qui répond toujours « ne décroche pas » a 94,46 % d'exactitude sans rien prédire. L'exactitude n'est donc pas utilisée. Sur chaque pli, le modèle est comparé à son propre niveau de hasard :
@@ -191,7 +233,6 @@ Une règle naïve simple sert d'adversaire plus dur que le hasard : l'activité 
 
 **Restent ouverts**
 - Moyenne pour choisir le modèle : les 7 plis (`decoupage.annees_min_entrainement: 1`), ou les 5 plis qui ont au moins 3 années d'entraînement (validation sur 2016, 2017, 2018, 2021, 2022). Avec une seule année d'entraînement, le modèle gagnant est souvent le plus simple ; compter ces plis tire le choix vers des modèles faits pour peu de données. Les 7 plis sont calculés dans tous les cas (courbe d'apprentissage).
-- Valeur de remplacement des cases vides non déclarées : médiane de l'entraînement, ou ratio tiré de l'activité ou des années passées.
 
 ## Variables
 
@@ -227,7 +268,7 @@ La taille sépare mieux les sorties que les décrochages : AUC de l'activité se
 
 **Chaque essai de modèle est enregistré, même décevant** *(validé le 20/11/2026)*
 Pourquoi : l'honnêteté (le rapport dira combien d'essais ont précédé le choix du modèle), la reproductibilité (chaque score dit avec quel code, quelles données et quels réglages il a été obtenu) et la comparaison (tous les modèles sur les mêmes plis, contre les mêmes références). Fonctions : `src/evaluation.py` ; références : `scripts/08_references.py`.
-Ce qui est enregistré, dans `resultats/05_modeles/` :
+Ce qui est enregistré, dans `resultats/06_modeles/` :
 - `journal_experiences.csv`, une ligne par expérience : identifiant (E001, E002… jamais réutilisé), date, commit du code, « code modifié non commité », empreinte md5 de la table de modélisation, modèle, réglages (JSON), préparation, graine, moyennes de la PR-AUC, de la ROC-AUC et du Brier sur les 7 plis et sur les 5 plis d'au moins 3 années d'entraînement (le point resté ouvert : les deux sont gardées), commentaire ;
 - `scores_par_pli.csv`, une ligne par expérience, pli et population, avec les niveaux du hasard du pli ;
 - `parametres/<id>.json` : les paramètres appris pli par pli (coefficients, importances). Les modèles eux-mêmes ne sont pas versionnés, sauf le modèle final.
