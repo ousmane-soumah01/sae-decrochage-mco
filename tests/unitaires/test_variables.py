@@ -15,9 +15,11 @@ from src.variables import (
     QUANTITES_MCO,
     REGIONS_OUTRE_MER,
     REGROUPEMENT_CATR,
+    RETIREES_DES_MODELES,
     VARIABLES_INTERDITES,
     indicateur,
     ratio,
+    variables_des_modeles,
     variables_explicatives,
     verifier_sans_fuite,
 )
@@ -129,3 +131,14 @@ def test_regroupements_par_statut_et_outre_mer_complets():
     # Chaque groupe garde le préfixe du statut ; les cinq régions d'outre-mer sont là.
     assert all(groupe.startswith(code[:3]) for code, groupe in REGROUPEMENT_CATR.items())
     assert sorted(REGIONS_OUTRE_MER) == ["01", "02", "03", "04", "06"]
+
+
+def test_variables_des_modeles_sans_les_variables_de_groupe():
+    colonnes = ["log_activite", "sites_entite", "part_site_dans_entite", "taux_occupation_mco"]
+    assert variables_des_modeles(colonnes) == ["log_activite", "taux_occupation_mco"]
+    assert set(RETIREES_DES_MODELES) == {"sites_entite", "part_site_dans_entite"}
+
+
+def test_variables_des_modeles_refuse_une_variable_interdite():
+    with pytest.raises(ValueError, match="interdites"):
+        variables_des_modeles(["log_activite", "y"])

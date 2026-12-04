@@ -51,15 +51,16 @@ from src.cases_vides import (CAPACITES, MedianeEtIndicateurs, activite_vide_a_ze
 from src.config import charger_config, chemin_donnees, racine_projet  # noqa: E402
 from src.decoupage import plis_par_annee  # noqa: E402
 from src.evaluation import evaluer_par_pli, resumer  # noqa: E402
-from src.variables import CATEGORIELLES, DISCIPLINES, QUANTITES_MCO  # noqa: E402
+from src.variables import CATEGORIELLES, DISCIPLINES, QUANTITES_MCO, RETIREES_DES_MODELES  # noqa: E402
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", message=".*did not converge.*")
 warnings.filterwarnings("ignore", message=".*Early stopping criterion not reached.*")
 
+# Variables des modèles de mesure : sans les variables de groupe (RETIREES_DES_MODELES).
 RATIOS = ["taux_occupation_mco", "part_partielle_mco", "duree_moyenne_sejour_mco",
-          "part_journees_med", "part_journees_chi", "part_journees_obs", "part_site_dans_entite"]
-AUTRES = ["sites_entite", "a_pediatrie", "a_geriatrie", "a_unv", "a_urgences", "a_smr",
+          "part_journees_med", "part_journees_chi", "part_journees_obs"]
+AUTRES = ["a_pediatrie", "a_geriatrie", "a_unv", "a_urgences", "a_smr",
           "inc_occupation_superieure_a_1_5", "inc_lits_vides_avec_journees", "inc_places_vides_avec_venues",
           "inc_sej0_superieur_a_sejhc", "inc_jou_trop_bas", "inc_lits_zero_avec_journees"]
 QUANTITES = QUANTITES_MCO + ["activite"]
@@ -75,6 +76,7 @@ DEFINITIONS_RATIOS = {
     "part_journees_obs": ("jou_obs", lambda t: t["jou_mco"]),
     "part_partielle_mco": ("sejhp_mco", lambda t: t["sejhc_mco"] + t["sejhp_mco"]),
 }
+assert not set(RATIOS + AUTRES) & set(RETIREES_DES_MODELES)
 REPETITIONS_MASQUAGE = 5
 C_LOGISTIQUE = 1.0
 

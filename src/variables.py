@@ -146,6 +146,11 @@ VARIABLES_INTERDITES = [
     "restructuration_probable", "changement_de_groupe",
 ]
 
+# Variables gardées dans la table (description, rapport) mais retirées des modèles : leur lien avec y
+# est construit par le retrait des restructurations probables, qui ne peuvent avoir lieu que dans un
+# groupe de plusieurs sites (docs/decisions.md, « Variables » ; question 11 de scripts/04_preanalyse.py).
+RETIREES_DES_MODELES = ["sites_entite", "part_site_dans_entite"]
+
 # Variables catégorielles : gardées en texte dans la table, encodées en 0/1 dans chaque modèle.
 CATEGORIELLES = ["stjr", "catr", "reg_actuelle"]
 
@@ -203,6 +208,12 @@ def variables_explicatives(panel):
     v["catr"] = v["catr"].replace(REGROUPEMENT_CATR)
     v["reg_actuelle"] = v["reg_actuelle"].where(~v["reg_actuelle"].isin(REGIONS_OUTRE_MER), "outre_mer")
     return v
+
+
+def variables_des_modeles(colonnes):
+    """Colonnes que les modèles peuvent utiliser : sans RETIREES_DES_MODELES ni variable interdite."""
+    verifier_sans_fuite(colonnes)
+    return [c for c in colonnes if c not in RETIREES_DES_MODELES]
 
 
 def verifier_sans_fuite(colonnes):
