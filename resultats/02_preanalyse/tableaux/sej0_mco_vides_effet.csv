@@ -1,0 +1,7 @@
+fi,t,partie,y_avant,classe_avant,restructuration_probable_avant,ecart_points_avant,y_apres,classe_apres,restructuration_probable_apres,ecart_points_apres,presence,lit_une_case,cible_change
+2A0000212,2014,entrainement,0.0,stable,0,41.843,0.0,stable,0,41.096,both,True,False
+2B0005664,2015,entrainement,0.0,stable,0,0.783,0.0,stable,0,0.759,both,True,False
+350000188,2023,test,0.0,stable,0,0.035,0.0,stable,0,0.823,both,True,False
+350000188,2024,test,0.0,stable,0,9.211,0.0,stable,0,8.362,both,True,False
+540013224,2024,test,0.0,stable,0,-10.141,0.0,stable,0,-9.666,both,True,False
+640005591,2024,test,0.0,stable,0,18.011,0.0,stable,0,17.997,both,True,False

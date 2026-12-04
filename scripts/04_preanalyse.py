@@ -95,6 +95,28 @@ déclarent des lits ou des places MCO en t.
   - champ_par_partie.csv : lignes hors champ (sorties, décrochages, stables) et lignes restantes, par partie ;
   - classes_y1_rapport.csv : y = 1 réparti en décrochage, fermeture et arrêt du MCO (pour le rapport) ;
   - champ_controle_indicateur.csv : ce qu'annonce inc_lits_zero_avec_journees, toutes lignes et dans le champ.
+
+Les questions 10 à 12 utilisent toutes les règles de config.yaml.
+
+Question 10 : les séjours de 0 jour non déclarés (sej0_mco vide) alors que le site a des lits MCO
+faussent-ils la cible ? L'activité les compte pour 0. Chaque case est remplie par la part habituelle
+du site (séjours de 0 jour / séjours de complète, médiane de ses autres années ; la cible peut lire
+les autres années), puis toute la cible est reconstruite.
+  - sej0_mco_vides_cas.csv : chaque case, sa valeur plausible et la sous-estimation de l'activité ;
+  - sej0_mco_vides_effet.csv : passages qui lisent ces années, et ce qui change dans la cible.
+
+Question 11 : le lien des variables de groupe (sites_entite, part_site_dans_entite) avec y est-il
+construit par le retrait des restructurations probables (possibles seulement dans un groupe) ?
+Lignes du champ dont la cible est connue, avant et après ce retrait.
+  - groupes_avant_apres_restructurations.csv : sites seuls et sites de groupe, par partie ;
+  - groupes_par_nombre_de_sites.csv, groupes_par_part_du_site.csv : à l'entraînement ;
+  - groupes_effet_a_taille_egale.csv : AUC des variables seules et effet « groupe » à taille égale.
+
+Question 12 : choisir le modèle sur tous les plis ou sur ceux d'au moins 3 années d'entraînement ?
+Faits du découpage seulement ; le seul score est celui de la règle naïve (E002, référence publiée),
+pour mesurer le bruit d'un pli.
+  - plis_taille_et_bruit.csv : chaque pli, ses lignes, ses y = 1 (dont sorties) et l'écart-type
+    bootstrap de la PR-AUC de la règle naïve.
 """
 
 import copy
@@ -113,6 +135,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+from sklearn.linear_model import LogisticRegression  # noqa: E402
+from sklearn.metrics import average_precision_score, roc_auc_score  # noqa: E402
 from sklearn.model_selection import TimeSeriesSplit  # noqa: E402
 
 from src.activite import calculer_activite, est_eligible  # noqa: E402
@@ -128,6 +152,7 @@ from src.cible import (  # noqa: E402
 from src.config import charger_config, chemin_donnees, racine_projet  # noqa: E402
 from src.decoupage import lignes_evaluees, plis_par_annee, separer_test  # noqa: E402
 from src.nettoyage import vers_nombre  # noqa: E402
+from src.variables import RETIREES_DES_MODELES, variables_explicatives  # noqa: E402
 
 COMPOSANTES = ["jou_mco", "sejhc_mco", "sej0_mco", "sejhp_mco", "sea_mco"]
 POIDS_CANDIDATS = {"1/3": 1 / 3, "1/2": 1 / 2, "1": 1.0}
@@ -471,6 +496,11 @@ def main():
 
     # --- Question 9 : sites sans capacité MCO en t (règle de champ) ----------------------
     question_9(panel, config, tableaux)
+
+    # --- Questions 10 à 12 : avant les modèles ------------------------------------------
+    question_10(panel, config, tableaux)
+    question_11(panel, config, tableaux)
+    question_12(panel, config, tableaux)
 
     print(f"\nTableaux écrits dans {tableaux.relative_to(racine_projet())}, figures dans "
           f"{figures.relative_to(racine_projet())}")
@@ -935,6 +965,141 @@ def question_9(panel, config, tableaux):
     controle.to_csv(tableaux / "champ_controle_indicateur.csv")
     print("\n27. Contrôle à l'entraînement : inc_lits_zero_avec_journees, toutes lignes et dans le champ :")
     print(controle.to_string())
+
+
+
+def cible_complete(panel, config, identite):
+    """Toutes les lignes de la cible (restructurations comprises), avec toutes les règles et la partie."""
+    c = restructurations(classer(construire_passages(panel, config), panel, config), panel, identite, config)
+    d = config["decoupage"]
+    c["partie"] = np.where(c["t"].isin(d["passages_exclus"]), "covid",
+                           np.where(c["t"].isin(d["annees_test"]), "test", "entrainement"))
+    return c
+
+
+def question_10(panel, config, tableaux):
+    """Question 10 : séjours de 0 jour vides avec des lits MCO : la cible change-t-elle ?"""
+    annees = range(config["donnees"]["annee_debut"], config["donnees"]["annee_fin"] + 1)
+    identite = empiler_table(config, "ID", annees, chemin_donnees(config, "dossier_extraites"))
+    avant = cible_complete(panel, config, identite)
+    ok = panel["sej0_mco"].notna() & (panel["sejhc_mco"] > 0)
+    part = (panel.loc[ok, "sej0_mco"] / panel.loc[ok, "sejhc_mco"]).groupby(panel.loc[ok, "fi"]).median()
+    cas = panel[panel["sej0_mco"].isna() & (panel["lit_mco"] > 0)][
+        ["fi", "an", "lit_mco", "sejhc_mco", "jou_mco", "sejhp_mco", "activite"]].copy()
+    cas["part_habituelle"] = cas["fi"].map(part)
+    cas["sej0_plausible"] = (cas["sejhc_mco"] * cas["part_habituelle"]).round()
+    cas["activite_corrigee"] = cas["activite"] + config["activite"]["poids_sejours_0_jour"] * cas["sej0_plausible"].fillna(0)
+    cas["sous_estimation_pct"] = 100 * (cas["activite_corrigee"] / cas["activite"] - 1)
+    cas.round(4).to_csv(tableaux / "sej0_mco_vides_cas.csv", index=False)
+    print(f"\n28. sej0_mco vides avec des lits MCO : {len(cas)} cases ; sous-estimation de l'activité "
+          f"de {cas['sous_estimation_pct'].min():.2f} à {cas['sous_estimation_pct'].max():.2f} %")
+    print(cas.round(3).to_string(index=False))
+
+    corrige = panel.copy()
+    cle = pd.MultiIndex.from_frame(corrige[["fi", "an"]])
+    valeurs = cas.set_index(["fi", "an"])["sej0_plausible"]
+    remplacer = cle.isin(valeurs.index)
+    corrige.loc[remplacer, "sej0_mco"] = valeurs.reindex(cle[remplacer]).to_numpy()
+    corrige["activite"] = calculer_activite(corrige, config)
+    apres = cible_complete(corrige, config, identite)
+    cles = set(zip(cas["fi"], cas["an"]))
+    colonnes = ["fi", "t", "partie", "y", "classe", "restructuration_probable", "ecart_points"]
+    effet = avant[colonnes].merge(apres[colonnes[:2] + colonnes[3:]], on=["fi", "t"], how="outer",
+                                  suffixes=("_avant", "_apres"), indicator="presence")
+    effet["lit_une_case"] = [(f, t) in cles or (f, t + 1) in cles for f, t in zip(effet["fi"], effet["t"])]
+    change = ((effet["presence"] != "both") | (effet["y_avant"].fillna(-1) != effet["y_apres"].fillna(-1))
+              | (effet["classe_avant"] != effet["classe_apres"])
+              | (effet["restructuration_probable_avant"] != effet["restructuration_probable_apres"]))
+    effet["cible_change"] = change
+    ecart = (effet["ecart_points_apres"] - effet["ecart_points_avant"]).abs()
+    effet[effet["lit_une_case"] | change].round(3).to_csv(tableaux / "sej0_mco_vides_effet.csv", index=False)
+    reference = (apres.groupby("t")["reference"].first() - avant.groupby("t")["reference"].first()).abs()
+    print(f"Passages qui lisent une de ces années : {int(effet['lit_une_case'].sum())} ; "
+          f"passages dont y, la classe ou la restructuration change : {int(change.sum())} ; "
+          f"écart à la référence modifié d'au plus {ecart.max():.2f} point ; "
+          f"référence nationale modifiée d'au plus {100 * reference.max():.4f} point")
+
+
+def question_11(panel, config, tableaux):
+    """Question 11 : lien des variables de groupe avec y, avant et après le retrait des restructurations."""
+    annees = range(config["donnees"]["annee_debut"], config["donnees"]["annee_fin"] + 1)
+    identite = empiler_table(config, "ID", annees, chemin_donnees(config, "dossier_extraites"))
+    c = cible_complete(panel, config, identite)
+    groupe = variables_explicatives(panel).rename(columns={"an": "t"})[["fi", "t"] + RETIREES_DES_MODELES]
+    c = c.merge(groupe, on=["fi", "t"], how="left", validate="one_to_one")
+    c = c[c["y"].notna() & (c["sans_capacite_mco_t"] == 0)].copy()
+    compense = (c["compensation"] >= config["cible"]["compensation_min"]) & (c["y"] == 1)
+    c["groupe"] = np.where(c["sites_entite"] >= 2, "groupe (2 sites ou plus)", "site seul")
+
+    def bilan(x):
+        gardees = x[x["restructuration_probable"] == 0]
+        return pd.Series({"lignes": len(x), "y1": int(x["y"].sum()), "part_y1_pct": 100 * x["y"].mean(),
+                          "restructurations": int(x["restructuration_probable"].sum()),
+                          "dont_compensation": int((compense.loc[x.index] & (x["restructuration_probable"] == 1)).sum()),
+                          "lignes_evaluees": len(gardees), "y1_evaluees": int(gardees["y"].sum()),
+                          "part_y1_evaluees_pct": 100 * gardees["y"].mean()})
+
+    par_groupe = c[c["partie"] != "covid"].groupby(["partie", "groupe"]).apply(bilan)
+    par_groupe.round(2).to_csv(tableaux / "groupes_avant_apres_restructurations.csv")
+    print("\n29. Sites seuls et sites de groupe, avant et après le retrait des restructurations :")
+    print(par_groupe.round(2).to_string())
+
+    e = c[c["partie"] == "entrainement"].copy()
+    e["nombre_de_sites"] = pd.cut(e["sites_entite"], [0, 1, 2, 3, 5, 10, np.inf], labels=["1", "2", "3", "4-5", "6-10", "> 10"])
+    par_sites = e.groupby("nombre_de_sites", observed=True).apply(bilan)
+    par_sites.round(2).to_csv(tableaux / "groupes_par_nombre_de_sites.csv")
+    g = e[e["sites_entite"] >= 2].copy()
+    g["part_du_site"] = pd.cut(g["part_site_dans_entite"], [0, 0.1, 0.25, 0.5, 0.75, 1.0], include_lowest=True)
+    par_part = g.groupby("part_du_site", observed=True).apply(bilan)
+    par_part.round(2).to_csv(tableaux / "groupes_par_part_du_site.csv")
+    print("\n30. Entraînement, par nombre de sites de l'entité, puis (sites de groupe) par part du site :")
+    print(par_sites.round(2).to_string())
+    print(par_part.round(2).to_string())
+
+    lignes = []
+    for nom, x in (("toutes les lignes du champ", e), ("lignes évaluées (sans restructurations)",
+                                                        e[e["restructuration_probable"] == 0])):
+        modele = LogisticRegression(C=1e6, max_iter=5000).fit(
+            np.column_stack([np.log1p(x["activite_t"]), (x["sites_entite"] >= 2).astype(float)]), x["y"])
+        lignes.append({"lignes": nom, "n": len(x), "auc_sites_entite": roc_auc_score(x["y"], x["sites_entite"]),
+                       "auc_part_site": roc_auc_score(x["y"], x["part_site_dans_entite"].fillna(0)),
+                       "auc_moins_log_activite": roc_auc_score(x["y"], -np.log1p(x["activite_t"])),
+                       "coef_groupe_a_taille_egale": modele.coef_[0, 1],
+                       "rapport_de_cotes_groupe": np.exp(modele.coef_[0, 1])})
+    effet = pd.DataFrame(lignes).set_index("lignes")
+    effet.round(4).to_csv(tableaux / "groupes_effet_a_taille_egale.csv")
+    print("\n31. Entraînement : variables seules et effet « groupe » à taille égale (logistique sur log activité + groupe) :")
+    print(effet.round(3).to_string())
+
+
+def question_12(panel, config, tableaux):
+    """Question 12 : taille et bruit de chaque pli de la validation croisée par année."""
+    annees = range(config["donnees"]["annee_debut"], config["donnees"]["annee_fin"] + 1)
+    identite = empiler_table(config, "ID", annees, chemin_donnees(config, "dossier_extraites"))
+    c = lignes_evaluees(cible_complete(panel, config, identite), config)
+    entr = c[c["partie"] == "entrainement"].sort_values(["t", "fi"]).reset_index(drop=True)
+    plis = plis_par_annee(entr["t"].to_numpy(), config["decoupage"]["annees_min_entrainement"])
+    tirage = np.random.default_rng(config["projet"]["graine"])
+    lignes = []
+    for numero, (i_entr, i_val) in enumerate(plis, 1):
+        a, v = entr.iloc[i_entr], entr.iloc[i_val]
+        regle = LogisticRegression(C=1e6, max_iter=1000).fit(np.log1p(a[["activite_t"]]), a["y"])
+        p = regle.predict_proba(np.log1p(v[["activite_t"]]))[:, 1]
+        y = v["y"].to_numpy()
+        bootstrap = [average_precision_score(y[i], p[i]) for i in
+                     (tirage.integers(0, len(y), len(y)) for _ in range(1000)) if y[i].sum() > 0]
+        lignes.append({"pli": numero, "annee_validee": int(v["t"].iloc[0]), "annees_entrainement": int(a["t"].nunique()),
+                       "lignes_entrainement": len(a),
+                       "part_de_l_entrainement_final_pct": 100 * len(a) / len(entr),
+                       "y1_entrainement": int(a["y"].sum()), "sorties_entrainement": int((a["classe"] == "sortie").sum()),
+                       "lignes_validation": len(v), "y1_validation": int(y.sum()),
+                       "sorties_validation": int((v["classe"] == "sortie").sum()),
+                       "regle_naive_pr_auc": average_precision_score(y, p),
+                       "regle_naive_pr_auc_ecart_type_bootstrap": np.std(bootstrap)})
+    plis = pd.DataFrame(lignes).set_index("pli")
+    plis.round(4).to_csv(tableaux / "plis_taille_et_bruit.csv")
+    print("\n32. Taille et bruit de chaque pli (bootstrap : 1 000 tirages des lignes de validation) :")
+    print(plis.round(3).to_string())
 
 
 if __name__ == "__main__":
