@@ -115,3 +115,28 @@ def test_le_journal_ajoute_et_refuse_un_identifiant_deja_pris(tmp_path):
     with pytest.raises(ValueError, match="E001"):
         ajouter_au_journal(tmp_path, {"id": "E001", "modele": "autre"}, s, parametres)
     assert len(pd.read_csv(tmp_path / "journal_experiences.csv")) == 2       # rien n'a été effacé
+
+
+def test_brier_ramene_dans_0_1_mais_pas_les_aires():
+    # Régression linéaire sur y : -0,2 et 1,3 sortent de [0 ; 1].
+    # Brier sur (0 ; 1 ; 0,4 ; 0,6) avec y = 0, 1, 0, 1 : (0 + 0 + 0,16 + 0,16) / 4 = 0,08.
+    s = scores([0, 1, 0, 1], [-0.2, 1.3, 0.4, 0.6], p_hasard=0.5)
+    assert s["brier"] == pytest.approx(0.08)
+    assert s["roc_auc"] == 1.0 and s["pr_auc"] == 1.0
+
+
+def test_scores_d_entrainement_avec_un_seul_apprentissage():
+    table = table_trois_annees()
+    plis = [(np.arange(4), np.arange(4, 8)), (np.arange(8), np.arange(8, 12))]
+    appels = []
+
+    def predire(entr, val):
+        appels.append((len(entr), len(val)))
+        return -val["x"].to_numpy(), {}
+
+    s, _ = evaluer_par_pli(table, plis, predire, entrainement_aussi=True)
+    assert appels == [(4, 8), (8, 12)]       # validation puis entraînement, un appel par pli
+    e = s[s["population"] == "toutes_entrainement"]
+    assert e["lignes"].tolist() == [4, 8] and e["roc_auc"].tolist() == [1.0, 1.0]
+    assert set(s["population"]) == {"toutes", "decrochages", "sorties", "toutes_entrainement"}
+    assert len(s[s["population"] == "toutes"]) == 2

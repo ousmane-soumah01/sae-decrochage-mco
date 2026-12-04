@@ -9,7 +9,12 @@ Règles (docs/decisions.md, « Découpage et évaluation » et « Journal des ex
   - chaque score est comparé à son niveau du hasard sur le même pli : PR-AUC = part de y = 1
     de l'année validée, ROC-AUC = 0,5, Brier d'une prédiction constante égale à la part de
     y = 1 de l'entraînement du pli ;
-  - le journal ne fait qu'ajouter : un identifiant déjà pris est refusé, rien n'est effacé.
+  - le journal ne fait qu'ajouter : un identifiant déjà pris est refusé, rien n'est effacé ;
+  - sur-apprentissage : avec entrainement_aussi, le modèle de chaque pli est aussi évalué sur son
+    propre entraînement (population « toutes_entrainement ») ; un grand écart entre entraînement
+    et validation signale un modèle qui apprend par cœur ;
+  - un score hors de [0 ; 1] (régression linéaire sur y) est gardé tel quel pour PR-AUC et
+    ROC-AUC, qui ne lisent que l'ordre, et ramené dans [0 ; 1] pour le Brier.
 """
 
 import hashlib
@@ -36,20 +41,25 @@ def scores(y, p, p_hasard):
     """PR-AUC, ROC-AUC et Brier des probabilités p, et leurs niveaux du hasard.
 
     p_hasard : la probabilité constante du hasard (part de y = 1 de l'entraînement du pli).
+    Le Brier lit p ramené dans [0 ; 1] ; PR-AUC et ROC-AUC lisent p tel quel (l'ordre seulement).
     """
     y, p = np.asarray(y), np.asarray(p, dtype=float)
     return {"pr_auc": average_precision_score(y, p), "roc_auc": roc_auc_score(y, p),
-            "brier": brier_score_loss(y, p),
+            "brier": brier_score_loss(y, np.clip(p, 0, 1)),
             "pr_auc_hasard": float(y.mean()), "roc_auc_hasard": 0.5,
             "brier_hasard": brier_score_loss(y, np.full(len(y), p_hasard))}
 
 
-def evaluer_par_pli(table, plis, predire):
+def evaluer_par_pli(table, plis, predire, entrainement_aussi=False):
     """Entraîne et évalue un modèle sur chaque pli, pour les trois populations.
 
     table : lignes d'entraînement (colonnes t, y, classe, partie et variables), dans l'ordre des plis.
     plis : liste de (indices d'entraînement, indices de validation) (src.decoupage.plis_par_annee).
     predire(entrainement, validation) -> (probabilités pour la validation, paramètres appris : dict).
+    entrainement_aussi : le même modèle prédit aussi les lignes de son entraînement (un seul
+    apprentissage : predire reçoit la validation suivie de l'entraînement) ; scores ajoutés sous la
+    population « toutes_entrainement ». Pour les k plus proches voisins, une ligne d'entraînement
+    est sa propre voisine : son score d'entraînement est optimiste par construction.
     Renvoie (scores : une ligne par pli et par population, paramètres : une entrée par pli).
     """
     if "partie" in table and set(table["partie"]) != {"entrainement"}:
@@ -57,7 +67,12 @@ def evaluer_par_pli(table, plis, predire):
     lignes, parametres = [], []
     for numero, (i_entr, i_val) in enumerate(plis, 1):
         entr, val = table.iloc[i_entr], table.iloc[i_val]
-        p, appris = predire(entr, val)
+        if entrainement_aussi:
+            p, appris = predire(entr, pd.concat([val, entr]))
+            p = np.asarray(p, dtype=float)
+            p, p_entr = p[:len(val)], p[len(val):]
+        else:
+            p, appris = predire(entr, val)
         val = val.assign(p=np.asarray(p, dtype=float))
         parametres.append({"pli": numero, "annee_validee": int(val["t"].iloc[0]), **appris})
         for population, classes in POPULATIONS.items():
@@ -68,6 +83,11 @@ def evaluer_par_pli(table, plis, predire):
             lignes.append({"pli": numero, "annee_validee": int(val["t"].iloc[0]),
                            "annees_entrainement": int(entr["t"].nunique()), "population": population,
                            "lignes": len(v), "y1": int(v["y"].sum()), **s})
+        if entrainement_aussi:
+            s = scores(entr["y"], p_entr, entr["y"].mean())
+            lignes.append({"pli": numero, "annee_validee": int(val["t"].iloc[0]),
+                           "annees_entrainement": int(entr["t"].nunique()), "population": "toutes_entrainement",
+                           "lignes": len(entr), "y1": int(entr["y"].sum()), **s})
     return pd.DataFrame(lignes), parametres
 
 

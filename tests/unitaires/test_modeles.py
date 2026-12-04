@@ -1,0 +1,151 @@
+"""Tests unitaires de src/modeles.py : préparations, modèles écrits à la main, catalogue, niveau 2."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.cases_vides import CAPACITES
+from src.modeles import (AVANT, RATIOS, VALEUR_HORS_PLAGE, NoyauParzen, PreparationArbres, PreparationLisse,
+                         catalogue, choisir_reglages, construire, fabrique_predire, groupes_de_variables)
+from src.variables import QUANTITES_MCO, RETIREES_DES_MODELES
+
+pytestmark = pytest.mark.unitaire
+
+BINAIRES = ["a_pediatrie", "a_geriatrie", "a_unv", "a_urgences", "a_smr", "inc_occupation_superieure_a_1_5",
+            "inc_lits_vides_avec_journees", "inc_places_vides_avec_venues", "inc_sej0_superieur_a_sejhc",
+            "inc_jou_trop_bas", "inc_lits_zero_avec_journees"]
+
+
+def table_synthetique(n=240, annees=(2013, 2014, 2015, 2016), graine=0):
+    """Table au format de la table de modélisation : y dépend de la taille (petits -> y = 1)."""
+    r = np.random.default_rng(graine)
+    taille = r.lognormal(8, 1, n)
+    t = pd.DataFrame({"fi": [f"{i:09d}" for i in range(n)], "t": np.resize(annees, n)})
+    for c in QUANTITES_MCO:
+        t[c] = np.round(taille * r.uniform(0.01, 0.2, n))
+    t["activite"] = t["jou_mco"] + 0.5 * (t["sejhp_mco"] + t["sej0_mco"])
+    t["log_activite"] = np.log1p(t["activite"])
+    for c in RATIOS:
+        t[c] = r.uniform(0, 1, n)
+    t["sites_entite"], t["part_site_dans_entite"] = 1, 1.0
+    t["stjr"] = r.choice(["1", "2", "3"], n)
+    t["catr"] = r.choice(["CH", "CHU", "CLI"], n)
+    t["reg_actuelle"] = r.choice(["11", "76", "outre_mer"], n)
+    for c in BINAIRES:
+        t[c] = (r.random(n) < 0.1).astype(int)
+    for c in CAPACITES:
+        t[AVANT + c] = t[c]
+    t["y"] = (taille < np.quantile(taille, 0.2)).astype(int)
+    t["classe"] = np.where(t["y"] == 1, "decrochage", "stable")
+    t["partie"] = "entrainement"
+    return t
+
+
+def test_toutes_les_variables_des_modeles_ont_une_preparation():
+    g = groupes_de_variables(table_synthetique(10).columns)
+    ranges = [c for v in g.values() for c in v]
+    assert len(ranges) == len(set(ranges)) == 51
+    assert not set(ranges) & set(RETIREES_DES_MODELES)
+    with pytest.raises(ValueError, match="sans groupe"):
+        groupes_de_variables(list(table_synthetique(10).columns) + ["nouvelle_variable"])
+
+
+def test_lisse_sans_case_vide_et_apprise_sur_l_entrainement_seul():
+    entr, val = table_synthetique(), table_synthetique(40, graine=1)
+    entr.loc[:9, "pla_obs"] = np.nan            # 10 capacités vides sans t-1...
+    entr.loc[:9, AVANT + "pla_obs"] = np.nan
+    entr.loc[10, "pla_obs"] = np.nan            # ... et une avec t-1 = 7
+    entr.loc[10, AVANT + "pla_obs"] = 7.0
+    entr.loc[:4, "taux_occupation_mco"] = np.nan
+    val.loc[0, "pla_obs"], val.loc[0, AVANT + "pla_obs"] = np.nan, np.nan
+    val.loc[1, "taux_occupation_mco"] = 50.0
+    prep = PreparationLisse().fit(entr)
+    x = prep.transform(val)
+    assert np.isfinite(x).all() and x.shape == (40, len(prep.noms_))
+    m_entr = prep.matrice(entr)
+    assert m_entr.loc[10, "pla_obs"] == pytest.approx(np.log1p(7)) and m_entr.loc[10, "vide_pla_obs"] == 0
+    assert m_entr.loc[0, "vide_pla_obs"] == 1
+    mediane = entr["pla_obs"].iloc[11:].tolist() + [7.0]     # valeurs déclarées, plus celle reprise de t-1
+    assert prep.matrice(val).loc[0, "pla_obs"] == pytest.approx(np.log1p(np.median(mediane)))
+    assert prep.matrice(val).loc[1, "taux_occupation_mco"] == pytest.approx(entr["taux_occupation_mco"].quantile(0.99))
+    assert np.allclose(prep.transform(entr).mean(axis=0), 0, atol=1e-9)
+    assert "sites_entite" not in prep.noms_ and "activite" not in prep.noms_ and "log_activite" in prep.noms_
+
+
+def test_lisse_ne_lit_pas_y_et_ignore_une_modalite_inconnue():
+    entr, val = table_synthetique(), table_synthetique(20, graine=2)
+    val = val.drop(columns=["y", "classe"])
+    val.loc[0, "catr"] = "INCONNUE"
+    prep = PreparationLisse().fit(entr)
+    m = prep.matrice(val)
+    assert m.loc[0, [c for c in prep.noms_ if c.startswith("catr=")]].sum() == 0
+
+
+def test_arbres_gardent_les_ratios_vides_et_remplissent_les_incoherences():
+    entr = table_synthetique()
+    entr.loc[0, "part_partielle_mco"] = np.nan
+    entr.loc[1, "lit_med"], entr.loc[1, AVANT + "lit_med"] = np.nan, np.nan
+    entr.loc[2, "jou_chi"], entr.loc[2, "lit_chi"] = np.nan, 0.0
+    x = PreparationArbres().fit(entr).transform(entr)
+    assert np.isnan(x.loc[0, "part_partielle_mco"])                 # ratio qui n'existe pas : gardé vide
+    assert x.loc[1, "lit_med"] == entr["lit_med"].median() and x.loc[1, "vide_lit_med"] == 1
+    assert x.loc[2, "jou_chi"] == 0                                 # activité vide, 0 lit -> 0
+    assert x[QUANTITES_MCO].notna().all().all()
+    assert "log_activite" not in x and "sites_entite" not in x
+    h = PreparationArbres(ratios_vides="hors_plage").fit(entr).transform(entr)
+    assert h.loc[0, "part_partielle_mco"] == VALEUR_HORS_PLAGE and not h.isna().any().any()
+    p = PreparationArbres(categories="pandas").fit(entr).transform(entr)
+    assert isinstance(p["catr"].dtype, pd.CategoricalDtype)
+
+
+def test_noyau_de_parzen_calcule_a_la_main():
+    # Une ligne par classe : x = 0 (y = 0) et x = 2 (y = 1), a priori 1/2 et 1/2, largeur 1.
+    # En x = 1 : densités égales -> 0,5. En x = 2 : φ(0) / (φ(0) + φ(2)) = 1 / (1 + e^-2).
+    m = NoyauParzen(largeur=1.0).fit(np.array([[0.0], [2.0]]), np.array([0, 1]))
+    p = m.predict_proba(np.array([[1.0], [2.0]]))[:, 1]
+    assert p[0] == pytest.approx(0.5) and p[1] == pytest.approx(1 / (1 + np.exp(-2)))
+
+
+def test_les_18_modeles_apprennent_et_predisent():
+    entr, val = table_synthetique(), table_synthetique(60, graine=3)
+    noms = list(catalogue(42))
+    assert len(noms) == 18
+    for nom in noms:
+        pipe = construire(nom, 42)
+        if nom in ("bagging", "foret", "adaboost"):
+            pipe.set_params(modele__n_estimators=10)
+        pipe.fit(entr, entr["y"])
+        p = pipe.predict_proba(val)[:, 1]
+        assert len(p) == 60 and np.isfinite(p).all(), nom
+        if nom != "regression_lineaire":
+            assert ((p >= 0) & (p <= 1)).all(), nom
+
+
+def test_les_grilles_portent_sur_des_reglages_existants():
+    for nom, (_, _, g) in catalogue(42).items():
+        reglages = construire(nom, 42).get_params()
+        assert set(g) <= set(reglages), nom
+
+
+def test_niveau_2_choisit_dans_la_grille_sur_l_entrainement_seul():
+    entr = table_synthetique()
+    reglages, essais = choisir_reglages("qda", entr, 42)
+    assert reglages["modele__reg_param"] in [0.0, 0.1, 0.3, 0.5, 0.9]
+    assert len(essais) == 5 and all(e["plis_internes"] == 3 for e in essais)
+    assert all(0 <= e["pr_auc_entrainement_interne"] <= 1 for e in essais)
+    val = table_synthetique(30, annees=(2017,), graine=4).drop(columns=["y", "classe"])   # y jamais lu
+    p, appris = fabrique_predire("qda", 2, 42)(entr, val)
+    assert appris["reglages_choisis"] == reglages and len(p) == 30
+
+
+def test_niveau_2_garde_le_niveau_1_avec_moins_de_3_annees():
+    entr = table_synthetique(annees=(2013, 2014))
+    p, appris = fabrique_predire("qda", 2, 42)(entr, table_synthetique(20, annees=(2015,), graine=5))
+    assert appris["reglages_choisis"].startswith("niveau 1")
+
+
+def test_cart_prend_l_elagage_sur_le_chemin_de_l_entrainement():
+    from src.modeles import grille
+    g = grille("cart", 42, table_synthetique())
+    alphas = sorted({r["modele__ccp_alpha"] for r in g})
+    assert alphas[0] == 0.0 and len(alphas) > 1 and len(g) == 3 * len(alphas)
