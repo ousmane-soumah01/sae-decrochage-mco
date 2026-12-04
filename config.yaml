@@ -88,5 +88,9 @@ cible:
 decoupage:
   passages_exclus: [2019, 2020]          # passages Covid 2019->2020 et 2020->2021 : analysés à part
   annees_test: [2023, 2024]              # test final, utilisé une seule fois
-  annees_min_entrainement: 1             # premier pli de la validation croisée (1 : tous les plis ;
-                                         # 3 : les plis d'au moins 3 années, point encore ouvert)
+  annees_min_entrainement: 1             # premier pli de la validation croisée : tous les plis sont
+                                         # calculés (7 plis, courbe d'apprentissage)
+  annees_min_choix_modele: 3             # le modèle est choisi sur la moyenne des plis d'au moins
+                                         # 3 années d'entraînement (5 plis)
+  plis_gagnes_min: 4                     # et n'est retenu que s'il bat la règle naïve (E002) sur la
+                                         # moyenne de tous les plis et sur au moins 4 de ces 5 plis

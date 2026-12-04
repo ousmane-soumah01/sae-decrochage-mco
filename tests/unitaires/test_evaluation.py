@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.evaluation import ajouter_au_journal, evaluer_par_pli, resumer, scores
+from src.evaluation import ajouter_au_journal, bat_la_regle_naive, evaluer_par_pli, resumer, scores
 
 pytestmark = pytest.mark.unitaire
 
@@ -75,6 +75,34 @@ def test_resumer_sur_tous_les_plis_et_sur_ceux_d_au_moins_n_annees():
                       "pr_auc": [0.1, 0.2, 0.3, 0.5], "roc_auc": 0.6, "brier": 0.05})
     r = resumer(s, annees_min=3)
     assert r["pr_auc_4_plis"] == pytest.approx(0.275) and r["pr_auc_2_plis"] == pytest.approx(0.4)
+
+
+def plis_scores(pr_auc):
+    """7 plis comme les nôtres : 1 à 7 années d'entraînement."""
+    return pd.DataFrame({"pli": range(1, 8), "population": "toutes", "annees_entrainement": range(1, 8),
+                         "pr_auc": pr_auc})
+
+
+def test_bat_la_regle_naive_moyenne_et_4_plis_sur_5():
+    regle = plis_scores([0.10] * 7)
+    # gagne les plis 3 à 6 (4 sur 5), perd le 7 ; moyenne : (0,05 + 0,05 + 4 x 0,12 + 0,08) / 7 > 0,10
+    modele = plis_scores([0.05, 0.05, 0.12, 0.12, 0.12, 0.12, 0.08])
+    r = bat_la_regle_naive(modele, regle, annees_min=3, plis_gagnes_min=4)
+    assert r["plis_gagnes"] == 4 and r["plis_comptes"] == 5
+    assert r["ecart_moyen_tous_plis"] == pytest.approx((0.66 / 7) - 0.10)
+    assert r["retenu"] is False  # moyenne 0,0943 < 0,10 : refusé malgré 4 plis gagnés
+
+
+def test_bat_la_regle_naive_retenu_et_refuse_si_trop_peu_de_plis_gagnes():
+    regle = plis_scores([0.10] * 7)
+    assert bat_la_regle_naive(plis_scores([0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.09]), regle, 3, 4)["retenu"] is True
+    # moyenne au-dessus (gros gain sur 2 plis), mais 2 plis gagnés sur 5 seulement
+    assert bat_la_regle_naive(plis_scores([0.10, 0.10, 0.30, 0.30, 0.09, 0.09, 0.09]), regle, 3, 4)["retenu"] is False
+
+
+def test_bat_la_regle_naive_refuse_des_plis_differents():
+    with pytest.raises(ValueError, match="mêmes plis"):
+        bat_la_regle_naive(plis_scores([0.1] * 7), plis_scores([0.1] * 7).iloc[:6], 3, 4)
 
 
 def test_le_journal_ajoute_et_refuse_un_identifiant_deja_pris(tmp_path):

@@ -73,7 +73,8 @@ def evaluer_par_pli(table, plis, predire):
 
 def resumer(scores_par_pli, annees_min=3):
     """Moyennes des scores de la population « toutes » sur tous les plis, et sur les plis qui ont
-    au moins annees_min années d'entraînement (point resté ouvert : les deux sont gardées)."""
+    au moins annees_min années d'entraînement (decoupage.annees_min_choix_modele : le modèle est
+    choisi sur ces plis ; tous les plis donnent la courbe d'apprentissage)."""
     toutes = scores_par_pli[scores_par_pli["population"] == "toutes"]
     assez = toutes[toutes["annees_entrainement"] >= annees_min]
     resume = {}
@@ -81,6 +82,26 @@ def resumer(scores_par_pli, annees_min=3):
         resume[f"{m}_{len(toutes)}_plis"] = toutes[m].mean()
         resume[f"{m}_{len(assez)}_plis"] = assez[m].mean()
     return resume
+
+
+def bat_la_regle_naive(scores_modele, scores_regle, annees_min, plis_gagnes_min, metrique="pr_auc"):
+    """Le modèle peut-il être retenu ? Population « toutes », pli par pli (decoupage dans config.yaml).
+
+    Retenu s'il bat la règle naïve sur la moyenne de tous les plis ET sur au moins plis_gagnes_min
+    des plis qui ont au moins annees_min années d'entraînement (un pli seul est trop bruité pour
+    exiger de gagner partout). scores_* : sorties de evaluer_par_pli sur les mêmes plis.
+    Renvoie un dict : ecart_moyen_tous_plis, plis_gagnes, plis_comptes, retenu.
+    """
+    def toutes(s):
+        return s[s["population"] == "toutes"].set_index("pli")
+    m, r = toutes(scores_modele), toutes(scores_regle)
+    if list(m.index) != list(r.index):
+        raise ValueError("Le modèle et la règle naïve ne sont pas évalués sur les mêmes plis.")
+    ecart = m[metrique] - r[metrique]
+    comptes = m["annees_entrainement"] >= annees_min
+    gagnes = int((ecart[comptes] > 0).sum())
+    return {"ecart_moyen_tous_plis": float(ecart.mean()), "plis_gagnes": gagnes, "plis_comptes": int(comptes.sum()),
+            "retenu": bool(ecart.mean() > 0 and gagnes >= plis_gagnes_min)}
 
 
 def empreinte(chemin):

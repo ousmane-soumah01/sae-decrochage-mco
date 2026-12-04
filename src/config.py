@@ -26,7 +26,8 @@ CLES_OBLIGATOIRES = {
     "perimetre": ["seuil_petits_etablissements", "capacite_mco_requise"],
     "cible": ["reference", "ecart_points", "sortie_est_un_decrochage", "fermeture_en_cours_est_une_sortie",
               "compensation_min", "reprise", "retirer_restructurations"],
-    "decoupage": ["passages_exclus", "annees_test", "annees_min_entrainement"],
+    "decoupage": ["passages_exclus", "annees_test", "annees_min_entrainement", "annees_min_choix_modele",
+                  "plis_gagnes_min"],
 }
 
 # Clés de cible.reprise (reprise des capacités par un autre site).
@@ -114,6 +115,10 @@ def verifier_config(config):
         raise ValueError(f"decoupage : années à la fois exclues et au test : {communes}.")
     if decoupage["annees_min_entrainement"] < 1:
         raise ValueError("decoupage.annees_min_entrainement doit valoir au moins 1.")
+    if decoupage["annees_min_choix_modele"] < decoupage["annees_min_entrainement"]:
+        raise ValueError("decoupage.annees_min_choix_modele doit valoir au moins annees_min_entrainement.")
+    if decoupage["plis_gagnes_min"] < 0:
+        raise ValueError("decoupage.plis_gagnes_min doit être positif ou nul.")
 
 
 def charger_config(chemin=None):
