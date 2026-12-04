@@ -1,15 +1,18 @@
-"""Cases vides des quantités MCO : règles des modèles linéaires et à distances.
+"""Cases vides : les incohérences réglées pour tous les modèles, les ratios selon le modèle.
 
 Règles (docs/decisions.md, « Cases vides », validées les 14/11, 19/11 et 04/12/2026) :
-  - la table de modélisation ne change pas ; les modèles à arbres gardent les cases vides ;
+  - la table de modélisation ne change pas ; les règles s'appliquent dans chaque pli ;
   - activité vide et capacité nulle -> 0 : journées et séjours de complète sans lit, venues sans
     place, séjours de 0 jour sans lit dans la discipline (activite_vide_a_zero) ;
   - capacité vide (lits, journées exploitables, places), site présent en t-1 avec cette capacité
     déclarée, 0 compris -> valeur au 31 décembre de t-1 (remplir_capacites_annee_avant) ;
     seule l'année passée est lue, jamais t+1 ;
-  - toute autre case vide -> médiane des valeurs déclarées sur l'entraînement du pli, plus un
-    indicateur « non déclaré » (MedianeEtIndicateurs) ; une case remplie par l'année d'avant
-    n'est plus vide, son indicateur vaut 0.
+  - toute autre quantité vide (incohérence) -> médiane des valeurs déclarées sur l'entraînement du
+    pli, plus un indicateur « non déclaré » (MedianeEtIndicateurs), pour tous les modèles ; une case
+    remplie par l'année d'avant n'est plus vide, son indicateur vaut 0 ;
+  - ratio qui n'existe pas (dénominateur nul : une information, pas une incohérence) -> modèles à
+    arbres : case vide gardée ; autres modèles : médiane + indicateur (preparer_cases_vides reçoit
+    alors les ratios dans colonnes).
 """
 
 import numpy as np
