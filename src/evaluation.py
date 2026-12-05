@@ -197,7 +197,10 @@ def chaine_des_duels(tableau, scores, annees_min, plis_gagnes_min):
     tableau : colonnes id, modele, niveau, passe, platt, candidat, remplacee_par (et, si elle existe,
     code_modifie_non_commite : ces expériences n'entrent pas dans la chaîne). Pour chaque modèle, on part
     du niveau 1 sans passé ni Platt, puis : niveau 2 (PR-AUC), passé (PR-AUC), Platt (Brier) ; une
-    version ne remplace la précédente que si elle gagne le duel (src.evaluation.duel). Le bout de la
+    version ne remplace la précédente que si elle gagne le duel (src.evaluation.duel). Si le passé est
+    gardé et que les deux niveaux avec passé existent, le duel des niveaux est refait entre eux (le
+    niveau 2 doit gagner, sinon niveau 1) : un réglage peut servir davantage une fois le passé ajouté
+    (colonnes duel_niveau_passe_*, sur la version niveau 2 avec passé). Le bout de la
     chaîne est la seule version qui peut rester candidate ; toutes les autres versions du modèle sont
     remplacées par lui. Une étape sans expérience à la version atteinte, alors qu'elle a été essayée
     ailleurs pour ce modèle, ou une étape Platt jamais essayée sur une version candidate (bat la règle
@@ -207,7 +210,9 @@ def chaine_des_duels(tableau, scores, annees_min, plis_gagnes_min):
     version : erreur.
     """
     t = tableau.copy()
-    for c in ("duel_contre", "duel_mesure", "duel_gain", "duel_plis_gagnes", "duel_gagne", "etape_manquante"):
+    for c in ("duel_contre", "duel_mesure", "duel_gain", "duel_plis_gagnes", "duel_gagne", "etape_manquante",
+              "duel_niveau_passe_contre", "duel_niveau_passe_gain", "duel_niveau_passe_plis_gagnes",
+              "duel_niveau_passe_gagne"):
         t[c] = None
     t["bout_de_chaine"] = False
     modifie = t["code_modifie_non_commite"].astype(str) == "True" if "code_modifie_non_commite" in t else False
@@ -237,6 +242,13 @@ def chaine_des_duels(tableau, scores, annees_min, plis_gagnes_min):
                 r["gain_moyen"], r["plis_gagnes"], r["gagne"])
             if r["gagne"]:
                 actuelle = cible
+            if nom == "passé" and actuelle[1] and (1, True, actuelle[2]) in versions                     and (2, True, actuelle[2]) in versions:
+                i, j = versions[(2, True, actuelle[2])], versions[(1, True, actuelle[2])]
+                r = duel(scores[scores["id"] == t.at[i, "id"]], scores[scores["id"] == t.at[j, "id"]],
+                         annees_min, plis_gagnes_min)
+                t.at[i, "duel_niveau_passe_contre"], t.at[i, "duel_niveau_passe_gain"] = t.at[j, "id"], r["gain_moyen"]
+                t.at[i, "duel_niveau_passe_plis_gagnes"], t.at[i, "duel_niveau_passe_gagne"] = r["plis_gagnes"], r["gagne"]
+                actuelle = (2, True, actuelle[2]) if r["gagne"] else (1, True, actuelle[2])
         bout = versions[actuelle]
         t.at[bout, "bout_de_chaine"] = True
         t.at[bout, "etape_manquante"] = " ; ".join(manque) or None

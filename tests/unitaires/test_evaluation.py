@@ -244,3 +244,20 @@ def test_condition_brier_contre_le_hasard():
     t = condition_brier(tableau, scores, 3, 4).set_index("id")
     assert t["candidat"].to_dict() == {"A": True, "B": False, "C": False}
     assert t.at["B", "brier_plis_bat_hasard"] == 3 and t.at["A", "brier_gain_sur_hasard"] == pytest.approx(0.003)
+
+
+def test_chaine_refait_le_duel_des_niveaux_avec_le_passe():
+    # Sans passé, le niveau 2 perd (A2) ; avec passé, le niveau 2 (A4) bat le niveau 1 (A3) sur 5 plis -> bout A4.
+    # Modèle B : même situation, mais le niveau 2 avec passé ne gagne que 2 plis -> bout B3 (niveau 1 avec passé).
+    brier = [0.05] * 5
+    scores = pd.concat([plis_brier("A1", [0.20] * 5, brier), plis_brier("A2", [0.19] * 5, brier),
+                        plis_brier("A3", [0.22] * 5, brier), plis_brier("A4", [0.25] * 5, brier),
+                        plis_brier("B1", [0.20] * 5, brier), plis_brier("B2", [0.19] * 5, brier),
+                        plis_brier("B3", [0.22] * 5, brier), plis_brier("B4", [0.30, 0.30, 0.2, 0.2, 0.2], brier)])
+    tableau = pd.DataFrame({"id": ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4"], "modele": ["a"] * 4 + ["b"] * 4,
+                            "niveau": [1, 2, 1, 2] * 2, "passe": [False, False, True, True] * 2, "platt": False,
+                            "candidat": True, "remplacee_par": None})
+    t = chaine_des_duels(tableau, scores, 3, 4).set_index("id")
+    assert t[t["bout_de_chaine"]].index.tolist() == ["A4", "B3"]
+    assert t.at["A4", "duel_niveau_passe_contre"] == "A3" and t.at["A4", "duel_niveau_passe_gagne"]
+    assert t.at["B4", "duel_niveau_passe_plis_gagnes"] == 2 and t.at["B4", "remplacee_par"] == "B3"
