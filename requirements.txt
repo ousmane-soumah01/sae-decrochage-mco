@@ -4,6 +4,7 @@
 
 # Données et calcul
 numpy==2.3.5
+scipy==1.18.1            # fonctions spéciales (src/modeles.py) et tests statistiques (scripts/09_cases_vides.py)
 pandas==2.3.3
 pyarrow==25.0.1          # lecture et écriture des fichiers .parquet
 py7zr==1.1.3             # ouverture des archives SAE (.7z)
