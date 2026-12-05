@@ -16,9 +16,13 @@ Règle : docs/decisions.md, bloc « Le test (bloc D) : une seule fois, tout fix�
     appariés avec la règle naïve et le hasard ;
   - fiabilité d'E069 : calibration par dixième, précision et rappel parmi les k plus à risque,
     sous-groupes (catr, stjr, quintile de taille, région), 15 plus grands coefficients ;
+  - variantes promises (docs/decisions.md, « Variantes promises au test ») : E069 et les références,
+    tels quels, sur les lignes du test de 15 définitions (la règle retenue et 14 variantes de la cible ou
+    des lignes évaluées, src/variantes.py), et par classe de y = 1 (décrochage, fermeture, arrêt du MCO) ;
+    avant le lancement, la variante « base » doit redonner exactement la table de modélisation ;
   - après le test, pour information : E069 et les références sur les passages covid (t = 2019, 2020).
 Produit (agrégés seulement, tableaux/*.csv et figures/*.png) : resultats/06_test/ (scores, bootstrap, calibration,
-k plus à risque, candidats, covid) ; resultats/07_equite_regions/ (sous-groupes, dont la région) ;
+k plus à risque, candidats, variantes, classes, covid) ; resultats/07_equite_regions/ (sous-groupes, dont la région) ;
 resultats/08_interpretation/ (coefficients d'E069) ;
 donnees/preparees/predictions_test.parquet (ligne par ligne, avec les FINESS : non versionné).
 """
@@ -43,13 +47,16 @@ import pandas as pd  # noqa: E402
 from sklearn.linear_model import LogisticRegression  # noqa: E402
 from sklearn.metrics import average_precision_score, precision_recall_curve, roc_auc_score, roc_curve  # noqa: E402
 
+from src.activite import calculer_activite  # noqa: E402
+from src.chargement import empiler_table  # noqa: E402
 from src.config import charger_config, chemin_donnees, racine_projet  # noqa: E402
 from src.evaluation import FICHIER_SCORES, empreinte, version_du_code  # noqa: E402
 from src.modeles import ajouter_annee_avant, predire_probabilites  # noqa: E402
 from src.test_final import (bootstrap_test, calibration_par_dixieme, marquer_lancement,  # noqa: E402
-                            precision_parmi_les_k, quintiles_de_taille, scores_par_sous_groupe, scores_test,
-                            verifier_premier_lancement)
+                            precision_parmi_les_k, quintiles_de_taille, scores_par_classe, scores_par_sous_groupe,
+                            scores_test, verifier_premier_lancement)
 from src.variables import VARIABLES_DU_PASSE  # noqa: E402
+from src.variantes import VARIANTES, classe_rapport, construire_lignes, verifier_reproduction  # noqa: E402
 
 TIRAGES = 50_000
 C_SANS_PENALITE = 1e6
@@ -274,6 +281,62 @@ def figure_coefficients(coef, final, chemin):
     enregistrer(fig, chemin)
 
 
+def figure_variantes(variantes, final, chemin):
+    """PR-AUC moyenne 2023-2024 (toutes les lignes) d'E069, de la règle naïve et du hasard, pour la règle
+    retenue (en haut) et chaque variante ; nombre de lignes et de y = 1 à droite."""
+    v = variantes[(variantes["annee"] == "moyenne") & (variantes["population"] == "toutes")]
+    ordre = list(dict.fromkeys(v["variante"]))
+    fig, ax = plt.subplots(figsize=(8.5, 0.42 * len(ordre) + 1.6))
+    y = np.arange(len(ordre))
+    for id_, style in ((final, dict(color=BLEU, marker="o", s=42)), ("E002", dict(color=ORANGE, marker="o", s=30)),
+                       ("E001", dict(color=GRIS, marker="|", s=160))):
+        d = v[v["id"] == id_].set_index("variante").loc[ordre]
+        ax.scatter(d["pr_auc"], y, label=NOMS.get(id_, id_), zorder=3, **style)
+    d = v[v["id"] == final].set_index("variante").loc[ordre]
+    haut = v["pr_auc"].max() * 1.05
+    for i, (_, r) in enumerate(d.iterrows()):
+        ax.text(haut, i, f"{int(r['lignes'])} lignes, {int(r['y1'])} y = 1", va="center", fontsize=7, color=GRIS)
+    ax.axhspan(-0.5, 0.5, color=GRILLE, alpha=0.6, zorder=0)
+    ax.set_yticks(y, [d.at[n, "libelle"] for n in ordre], fontsize=7.5)
+    ax.set_ylim(len(ordre) - 0.5, -0.5)
+    ax.set_xlim(0, haut * 1.35)
+    ax.set_xlabel("PR-AUC au test (moyenne 2023 et 2024, toutes les lignes)", color=GRIS)
+    ax.set_title(f"{final} et les références sur d'autres définitions de la cible (modèles inchangés)\n"
+                 "en haut : la règle retenue ; chaque ligne change une seule règle", fontsize=9)
+    axe_sobre(ax)
+    poignees, libelles = ax.get_legend_handles_labels()
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.legend(poignees, libelles, loc="lower center", ncol=3, frameon=False, fontsize=8)
+    fig.savefig(chemin, dpi=150)
+    plt.close(fig)
+
+
+ORDRE_CLASSES = ["décrochage", "fermeture", "arrêt du MCO", "fermeture ou arrêt du MCO"]
+
+
+def figure_classes(par_classe, final, chemin):
+    """Rappel parmi les 10 % plus à risque de chaque année, par classe de y = 1, E069 et règle naïve."""
+    classes = [c for c in ORDRE_CLASSES if c in set(par_classe["classe"])]
+    fig, ax = plt.subplots(figsize=(8.5, 0.6 * len(classes) + 1.8))
+    y = np.arange(len(classes))
+    for k, (id_, couleur) in enumerate(((final, BLEU), ("E002", ORANGE))):
+        d = par_classe[par_classe["id"] == id_].set_index("classe").loc[classes]
+        ax.barh(y + (k - 0.5) * 0.36, d["rappel_plus_a_risque"], height=0.34, color=couleur, label=NOMS.get(id_, id_))
+        for i, (_, r) in enumerate(d.iterrows()):
+            ax.text(r["rappel_plus_a_risque"] + 0.01, i + (k - 0.5) * 0.36,
+                    f"{int(r['dans_les_plus_a_risque'])} / {int(r['cas'])}", va="center", fontsize=7, color=GRIS)
+    d = par_classe[par_classe["id"] == final].set_index("classe").loc[classes]
+    ax.set_yticks(y, [f"{c}{' (trop peu de cas)' if t else ''}" for c, t in zip(classes, d["trop_peu_de_cas"])],
+                  fontsize=8)
+    ax.set_ylim(len(classes) - 0.5, -0.6)
+    ax.set_xlim(0, 1.1)
+    ax.set_xlabel("part des cas repérés parmi les 10 % les plus à risque de l'année", color=GRIS, fontsize=9)
+    ax.set_title(f"{final} par classe de y = 1 (test 2023-2024) : qui est repéré ?", fontsize=9)
+    axe_sobre(ax)
+    ax.legend(frameon=False, fontsize=8, loc="lower right")
+    enregistrer(fig, chemin)
+
+
 def main():
     config = charger_config()
     racine, graine, d = racine_projet(), config["projet"]["graine"], config["decoupage"]
@@ -305,6 +368,14 @@ def main():
         sys.exit("La table a changé depuis le réapprentissage.")
     table = pd.read_parquet(chemin_table)
     panel = pd.read_parquet(chemin_donnees(config, "dossier_preparees") / "panel_mco.parquet")
+    panel["activite"] = calculer_activite(panel, config)
+
+    # Variantes : tables de la SAE lues avant le lancement ; la variante « base » doit redonner la table
+    annees = range(config["donnees"]["annee_debut"], config["donnees"]["annee_fin"] + 1)
+    extraites = chemin_donnees(config, "dossier_extraites")
+    identite, smr = empiler_table(config, "ID", annees, extraites), empiler_table(config, "SSR_SMR", annees, extraites)
+    if not verifier_reproduction(construire_lignes("base", panel, identite, config), table):
+        sys.exit("La variante « base » ne redonne pas la table de modélisation : variantes non fiables.")
 
     def partie(nom):
         return ajouter_annee_avant(table[table["partie"] == nom].sort_values(["t", "fi"]).reset_index(drop=True), panel)
@@ -328,7 +399,7 @@ def main():
     naive = LogisticRegression(C=C_SANS_PENALITE, max_iter=1000).fit(np.log1p(entrainement[["activite"]]),
                                                                     entrainement["y"])
 
-    def predictions(donnees, nom_partie):
+    def predictions(donnees, nom_partie, seulement=None):
         p = donnees[["fi", "t", "y", "classe", "activite", "catr", "stjr", "reg_actuelle"]].copy()
         p["partie"] = nom_partie
         p["p_E001"] = p_hasard
@@ -336,6 +407,8 @@ def main():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             for id_, m in modeles.items():
+                if seulement is not None and id_ not in seulement:
+                    continue
                 x = donnees if m["passe"] else donnees.drop(columns=VARIABLES_DU_PASSE)
                 p[f"p_{id_}"] = predire_probabilites(m, x)
         return p
@@ -394,6 +467,30 @@ def main():
     coef = coef.reindex(coef["coefficient"].abs().sort_values(ascending=False).index).head(15)
     coef.to_csv(interpretation / "tableaux" / f"coefficients_{final}.csv", index=False)
 
+    # D3. Variantes promises : E069 et les références, tels quels, sur d'autres définitions de la cible
+    pt["classe_rapport"] = classe_rapport(pt, panel, identite, smr, config["donnees"]["annee_fin"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        par_classe = pd.concat([scores_par_classe(pt, f"p_{i}", "classe_rapport", p_hasard).assign(id=i)
+                                for i in (final, "E002")])
+    par_classe.to_csv(tableaux / "scores_par_classe_test.csv", index=False)
+    resultats_variantes = []
+    for nom, (libelle, *_) in VARIANTES.items():
+        lv = construire_lignes(nom, panel, identite, config)
+        lv = ajouter_annee_avant(lv[lv["partie"] == "test"].sort_values(["t", "fi"]).reset_index(drop=True), panel)
+        pv = predictions(lv, "test", seulement=[final])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            resultats_variantes += [scores_test(pv, f"p_{i}", p_hasard).assign(variante=nom, libelle=libelle, id=i)
+                                    for i in (final, "E002", "E001")]
+    variantes = pd.concat(resultats_variantes)
+    variantes = variantes[["variante", "libelle", "id", "annee", "population", "lignes", "y1", "pr_auc",
+                           "pr_auc_hasard", "roc_auc", "brier", "brier_hasard"]]
+    variantes.to_csv(tableaux / "variantes_test.csv", index=False)
+    base = variantes[(variantes["variante"] == "base") & (variantes["annee"] == "moyenne")
+                     & (variantes["population"] == "toutes")].set_index("id")
+    controle_base = bool(np.isclose(base.at[final, "pr_auc"], moy.at[final, "pr_auc"]))
+
     # Après le test, pour information : passages covid
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -418,6 +515,8 @@ def main():
     figure_calibration(calibrations_covid, figures / "calibration_covid.png", "covid 2019-2020")
     figure_sous_groupes(sous_groupes, final, equite / "figures" / "sous_groupes_test.png")
     figure_coefficients(coef, final, interpretation / "figures" / f"coefficients_{final}.png")
+    figure_variantes(variantes, final, figures / "variantes_test.png")
+    figure_classes(par_classe, final, figures / "classes_test.png")
 
     produits = sorted(p for dossier in (sortie, equite, interpretation)
                       for p in [*(dossier / "tableaux").glob("*.csv"), *(dossier / "figures").glob("*.png")])
@@ -425,6 +524,7 @@ def main():
                                      "commit": commit, "empreinte_table": signature, "modele_final": final,
                                      "joblib": dict(zip(reappris["id"], reappris["md5"])), "tirages": TIRAGES,
                                      "duree_s": round(time.time() - debut, 1),
+                                     "variante_base_egale_au_resultat": controle_base,
                                      "produits": {p.relative_to(racine).as_posix(): md5(p) for p in produits}})
     m = moy.loc[final]
     print(f"Test terminé en {time.time() - debut:.0f} s ; code {commit}")
@@ -432,6 +532,7 @@ def main():
           f"[{r.at[f'pr_auc_{final}', 'borne_basse_95']:.4f} ; {r.at[f'pr_auc_{final}', 'borne_haute_95']:.4f}] ;"
           f" règle naïve {moy.at['E002', 'pr_auc']:.4f} ; hasard {moy.at['E001', 'pr_auc']:.4f}")
     print(f"Brier {final} {m['brier']:.4f} ; hasard {moy.at['E001', 'brier']:.4f}")
+    print(f"Variantes : {len(VARIANTES)} définitions ; la variante « base » redonne le résultat : {controle_base}")
     print(f"Résultats : {sortie}, {equite}, {interpretation}")
 
 

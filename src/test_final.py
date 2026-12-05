@@ -8,7 +8,9 @@ Fonctions pures (testées dans tests/unitaires/test_test_final.py) :
   - poids_bootstrap_par_site : un tirage d'établissements avec remise ; un site tiré emporte toutes ses
     années (même poids sur ses lignes de 2023 et de 2024) ;
   - bootstrap_test : PR-AUC moyenne des années et Brier moyen, et les écarts appariés entre modèles ;
-  - calibration_par_dixieme, precision_parmi_les_k, quintiles_de_taille, scores_par_sous_groupe.
+  - calibration_par_dixieme, precision_parmi_les_k, quintiles_de_taille, scores_par_sous_groupe ;
+  - scores_par_classe (décrochage, fermeture, arrêt du MCO contre les stables) et dans_les_plus_a_risque,
+    pour les variantes promises (src/variantes.py).
 """
 
 import json
@@ -183,6 +185,35 @@ def quintiles_de_taille(activite_entrainement, activite):
     """Quintile de taille (1 à 5) : bornes = quintiles de l'activité de l'entraînement."""
     bornes = np.quantile(np.asarray(activite_entrainement, dtype=float), [0.2, 0.4, 0.6, 0.8])
     return np.searchsorted(bornes, np.asarray(activite, dtype=float), side="right") + 1, bornes
+
+
+def dans_les_plus_a_risque(lignes, colonne, part=0.1):
+    """Vrai pour les lignes parmi la part « part » de plus grande probabilité de leur année (ex aequo
+    départagés par le FINESS, comme precision_parmi_les_k)."""
+    dedans = pd.Series(False, index=lignes.index)
+    for _, g in lignes.groupby("t"):
+        k = int(round(part * len(g)))
+        ordre = np.lexsort((g["fi"].astype(str).to_numpy(), -g[colonne].to_numpy(dtype=float)))
+        dedans.loc[g.index[ordre[:k]]] = True
+    return dedans
+
+
+def scores_par_classe(lignes, colonne, colonne_classe, p_hasard, part=0.1):
+    """Chaque classe de y = 1 (colonne_classe ; y = 0 : « stable ») contre les stables, années regroupées :
+    PR-AUC (et son hasard), ROC-AUC ; et rappel parmi les « part » plus à risque de chaque année (rang
+    sur toutes les lignes de l'année). trop_peu_de_cas si moins de CAS_MIN_SOUS_GROUPE cas."""
+    dedans = dans_les_plus_a_risque(lignes, colonne, part)
+    stables = lignes[colonne_classe] == "stable"
+    sortie = []
+    for classe in sorted(set(lignes[colonne_classe]) - {"stable"}):
+        cas = lignes[colonne_classe] == classe
+        g = lignes[cas | stables]
+        ligne = {"classe": classe, "cas": int(cas.sum()), "trop_peu_de_cas": int(cas.sum()) < CAS_MIN_SOUS_GROUPE,
+                 "dans_les_plus_a_risque": int(dedans[cas].sum()), "rappel_plus_a_risque": float(dedans[cas].mean())}
+        s = scores(cas[g.index].astype(int), g[colonne], p_hasard)
+        ligne.update({k: s[k] for k in ("pr_auc", "pr_auc_hasard", "roc_auc")})
+        sortie.append(ligne)
+    return pd.DataFrame(sortie)
 
 
 def scores_par_sous_groupe(lignes, colonne, variable, p_hasard):

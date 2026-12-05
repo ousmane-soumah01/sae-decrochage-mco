@@ -68,19 +68,39 @@ def reference_ponderee(passages):
     return sommes["activite_t1"] / sommes["activite_t"] - 1
 
 
-def ecarts_et_decrochages(passages, config):
+def reference_mediane(passages):
+    """Variante de robustesse (docs/decisions.md, « Référence ») : médiane des évolutions des
+    établissements actifs en t+1, par t."""
+    actifs = passages[passages["actif_t1"]]
+    return (actifs["activite_t1"] / actifs["activite_t"] - 1).groupby(actifs["t"]).median()
+
+
+REFERENCES = {"ponderee": reference_ponderee, "mediane": reference_mediane}
+SEUILS_DE_DECROCHAGE = ("fixe", "tukey")
+
+
+def ecarts_et_decrochages(passages, config, reference="ponderee", seuil="fixe"):
     """Ajoute evolution, reference, ecart_points et decrochage aux passages.
 
     evolution et ecart_points n'ont de sens que pour un établissement actif en t+1 :
     ils sont vides sinon, et decrochage vaut alors faux (les établissements inactifs
     en t+1 sont traités par classer()).
     decrochage : ecart_points < -cible.ecart_points (inégalité stricte).
+    Variantes de robustesse (docs/decisions.md, bloc D) : reference = « mediane » ; seuil = « tukey »
+    (décrochage si ecart_points < Q1 - 1,5 x écart interquartile des écarts de l'année, actifs en t+1).
     """
+    if reference not in REFERENCES or seuil not in SEUILS_DE_DECROCHAGE:
+        raise ValueError(f"reference : {list(REFERENCES)} ; seuil : {list(SEUILS_DE_DECROCHAGE)}")
     p = passages.copy()
     p["evolution"] = (p["activite_t1"] / p["activite_t"] - 1).where(p["actif_t1"])
-    p["reference"] = p["t"].map(reference_ponderee(p))
+    p["reference"] = p["t"].map(REFERENCES[reference](p))
     p["ecart_points"] = 100 * (p["evolution"] - p["reference"])
-    p["decrochage"] = p["ecart_points"] < -config["cible"]["ecart_points"]
+    if seuil == "fixe":
+        p["decrochage"] = p["ecart_points"] < -config["cible"]["ecart_points"]
+    else:
+        e = p.groupby("t")["ecart_points"]
+        borne = e.quantile(0.25) - 1.5 * (e.quantile(0.75) - e.quantile(0.25))
+        p["decrochage"] = p["ecart_points"] < p["t"].map(borne)
     return p
 
 
@@ -116,8 +136,9 @@ def sans_capacite_mco(passages, panel):
     return pd.Series([capacite.get(k, np.nan) == 0 for k in zip(passages["fi"], passages["t"])], index=passages.index)
 
 
-def classer(passages, panel, config):
+def classer(passages, panel, config, reference="ponderee", seuil="fixe"):
     """Classe chaque passage : stable, decrochage, sortie ou inconnue ; et calcule y.
+    reference, seuil : variantes de robustesse (ecarts_et_decrochages) ; par défaut, la règle retenue.
 
     sortie   : inactif en t+1 (absent ou activité nulle), et jamais réapparu ensuite ;
                ou décrochage d'un site qui ferme en cours d'année t+1 (fermetures_en_cours) ;
@@ -126,7 +147,7 @@ def classer(passages, panel, config):
     y = 1 pour un décrochage ou une sortie (cible.sortie_est_un_decrochage), 0 pour
     stable, vide pour inconnue. sans_capacite_mco_t : aucun lit ni place MCO en t (champ, pas cible).
     """
-    p = ecarts_et_decrochages(passages, config)
+    p = ecarts_et_decrochages(passages, config, reference, seuil)
     annees = panel.groupby("fi")["an"].apply(set).to_dict()
     p["reapparu_plus_tard"] = [not actif and any(a > t1 for a in annees.get(fi, ()))
                                for fi, t1, actif in zip(p["fi"], p["t1"], p["actif_t1"])]
@@ -232,7 +253,33 @@ def reprises_de_capacites(classes, panel, config):
     return pd.DataFrame(lignes).astype({"t": "int64"}) if lignes else pd.DataFrame(vide)
 
 
-def restructurations(classes, panel, identite, config):
+def groupe_ne_decroche_pas(classes, panel, config):
+    """Ancienne règle de restructuration (13/11/2026, avant la compensation ; variante de robustesse,
+    calcul de scripts/04_preanalyse.py, question 5) : vrai si le groupe du site (fi_ej en t, sites actifs
+    du panel) est actif en t+1 et ne décroche pas lui-même (écart à l'évolution de l'ensemble des groupes
+    >= -cible.ecart_points), et si le groupe a au moins 2 sites en t ou si le site est inactif en t+1.
+    Un site sans groupe connu : faux. Même index que classes."""
+    actifs = panel[panel["activite"] > 0]
+    g = actifs.groupby(["fi_ej", "an"]).agg(activite_ej=("activite", "sum"), sites_ej=("fi", "nunique")).reset_index()
+    g_t = g.rename(columns={"an": "t", "activite_ej": "activite_ej_t"})
+    g_t1 = g.assign(t=g["an"] - 1)[["fi_ej", "t", "activite_ej"]].rename(columns={"activite_ej": "activite_ej_t1"})
+    g = g_t.merge(g_t1, on=["fi_ej", "t"], how="left")
+    g["actif_t1"] = g["activite_ej_t1"] > 0
+    ref = (g[g["actif_t1"]].groupby("t")[["activite_ej_t", "activite_ej_t1"]].sum()
+           .pipe(lambda x: x["activite_ej_t1"] / x["activite_ej_t"] - 1))
+    ecart = 100 * (g["activite_ej_t1"] / g["activite_ej_t"] - 1 - g["t"].map(ref))
+    g["groupe_decroche"] = ~g["actif_t1"] | (ecart < -config["cible"]["ecart_points"])
+    c = classes[["fi_ej", "t", "actif_t1"]].merge(g[["fi_ej", "t", "sites_ej", "groupe_decroche"]],
+                                                    on=["fi_ej", "t"], how="left")
+    decroche = c["groupe_decroche"].fillna(True).astype(bool)
+    resultat = ~decroche & ((c["sites_ej"] >= 2) | ~c["actif_t1"].astype(bool))
+    return pd.Series(resultat.to_numpy(), index=classes.index)
+
+
+REGLES_DE_RESTRUCTURATION = ("actuelle", "sans_fusions", "ancienne")
+
+
+def restructurations(classes, panel, identite, config, regle="actuelle"):
     """Ajoute compensation, cite_fusion_scission, reprise_capacites, reprise_meme_ej,
     restructuration_probable et changement_de_groupe.
 
@@ -240,7 +287,12 @@ def restructurations(classes, panel, identite, config):
     cité dans une fusion ou une scission en t ou en t+1, ou capacités reprises par un autre
     site en t+1 : reprises_de_capacites).
     changement_de_groupe : actif en t+1 dans un autre groupe (fi_ej différent) ; information seule.
+    regle : « actuelle » (ci-dessus) ; variantes de robustesse (docs/decisions.md, bloc D) :
+    « sans_fusions » (compensation ou reprise, sans la citation dans une fusion ou une scission) ;
+    « ancienne » (le groupe ne décroche pas : groupe_ne_decroche_pas, ou reprise).
     """
+    if regle not in REGLES_DE_RESTRUCTURATION:
+        raise ValueError(f"regle : {list(REGLES_DE_RESTRUCTURATION)}")
     c = classes.merge(compensation_dans_le_groupe(classes, panel), on=["fi_ej", "t"], how="left")
     citations = citations_fusion_scission(identite)
     c["cite_fusion_scission"] = [(fi, t) in citations or (fi, t + 1) in citations
@@ -248,9 +300,14 @@ def restructurations(classes, panel, identite, config):
     c = c.merge(reprises_de_capacites(classes, panel, config), on=["fi", "t"], how="left")
     for colonne in ("reprise_capacites", "reprise_meme_ej"):
         c[colonne] = c[colonne].fillna(0).astype(int)
-    compense = c["compensation"] >= config["cible"]["compensation_min"]
-    c["restructuration_probable"] = ((c["y"] == 1) & (compense | c["cite_fusion_scission"]
-                                                      | (c["reprise_capacites"] == 1))).astype(int)
+    reprise = c["reprise_capacites"] == 1
+    if regle == "actuelle":
+        motif = (c["compensation"] >= config["cible"]["compensation_min"]) | c["cite_fusion_scission"] | reprise
+    elif regle == "sans_fusions":
+        motif = (c["compensation"] >= config["cible"]["compensation_min"]) | reprise
+    else:
+        motif = groupe_ne_decroche_pas(c, panel, config) | reprise
+    c["restructuration_probable"] = ((c["y"] == 1) & motif).astype(int)
     c["changement_de_groupe"] = (c["actif_t1"] & c["fi_ej_t1"].notna()
                                  & (c["fi_ej_t1"] != c["fi_ej"])).astype(int)
     return c
