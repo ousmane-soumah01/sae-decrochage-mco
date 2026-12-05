@@ -453,3 +453,40 @@ def fabrique_predire(nom, niveau, graine, annees_min=3, platt=False):
         return p, appris
 
     return predire
+
+
+def reapprendre(nom, niveau, graine, entrainement, platt=False, annees_min=3, annees_interdites=()):
+    """Réapprentissage final sur tout l'entraînement (C5, docs/decisions.md) : la procédure de
+    fabrique_predire dans un pli, appliquée à toutes les lignes reçues.
+
+    Niveau 2 : réglages choisis par validation croisée par année à l'intérieur de l'entraînement
+    (choisir_reglages) s'il a au moins annees_min années, sinon ceux du niveau 1. platt : a et b
+    appris sur des prédictions hors échantillon de l'entraînement (apprendre_platt, avec les réglages
+    retenus) ; une seule année : pas de calibration. Erreur si une ligne n'est pas de l'entraînement
+    (colonne partie) ou tombe une année interdite (test, période covid).
+    Renvoie un dict : pipeline, calibration (CalibrationPlatt ou None), reglages, essais_internes,
+    lignes_hors_echantillon, colonnes (reçues, dans l'ordre), annees, lignes, parametres (appris).
+    """
+    if niveau not in (1, 2):
+        raise ValueError("niveau : 1 ou 2")
+    if "partie" in entrainement and set(entrainement["partie"]) != {"entrainement"}:
+        raise ValueError("reapprendre n'utilise que l'entraînement : le test n'est jamais appris.")
+    interdites = sorted(set(entrainement["t"]) & set(annees_interdites))
+    if interdites:
+        raise ValueError(f"Années interdites dans l'entraînement : {interdites}")
+    pipe, reglages, essais = construire(nom, graine), {}, None
+    if niveau == 2 and entrainement["t"].nunique() >= annees_min:
+        reglages, essais = choisir_reglages(nom, entrainement, graine)
+        pipe.set_params(**reglages)
+    pipe.fit(entrainement, entrainement["y"])
+    calibration, n = apprendre_platt(nom, graine, entrainement, reglages) if platt else (None, 0)
+    return {"pipeline": pipe, "calibration": calibration, "reglages": reglages, "essais_internes": essais,
+            "lignes_hors_echantillon": n, "colonnes": list(entrainement.columns),
+            "annees": sorted(int(a) for a in set(entrainement["t"])), "lignes": len(entrainement),
+            "parametres": parametres_appris(pipe)}
+
+
+def predire_probabilites(modele, table):
+    """Probabilités d'un modèle réappris (reapprendre) : le pipeline, puis la calibration s'il en a une."""
+    p = probabilites(modele["pipeline"], table)
+    return modele["calibration"].predict(p) if modele["calibration"] is not None else p

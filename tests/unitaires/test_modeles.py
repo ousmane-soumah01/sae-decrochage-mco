@@ -7,7 +7,8 @@ import pytest
 from src.cases_vides import CAPACITES
 from src.modeles import (AVANT, RATIOS, VALEUR_HORS_PLAGE, CalibrationPlatt, NoyauParzen, PreparationArbres,
                          PreparationLisse, apprendre_platt,
-                         catalogue, choisir_reglages, construire, fabrique_predire, groupes_de_variables)
+                         catalogue, choisir_reglages, construire, fabrique_predire, groupes_de_variables,
+                         predire_probabilites, reapprendre)
 from src.variables import QUANTITES_MCO, RETIREES_DES_MODELES, VARIABLES_DU_PASSE
 
 pytestmark = pytest.mark.unitaire
@@ -272,3 +273,47 @@ def test_platt_appris_sur_l_entrainement_seul():
     assert np.array_equal(np.argsort(p, kind="stable"), np.argsort(brut, kind="stable"))
     p1, appris1 = fabrique_predire("lasso", 1, 42, platt=True)(table_synthetique(annees=(2013,)), val)
     assert isinstance(appris1["platt"], str)                       # une seule année : score brut
+
+
+def test_reapprendre_niveau_2_choisit_sur_tout_l_entrainement():
+    entr = table_synthetique(annees=(2013, 2014, 2015, 2016))
+    m = reapprendre("qda", 2, 42, entr, annees_min=3)
+    attendus, _ = choisir_reglages("qda", entr, 42)
+    assert m["reglages"] == attendus and m["essais_internes"] is not None
+    assert m["pipeline"].get_params()["modele__reg_param"] == attendus["modele__reg_param"]
+    assert m["annees"] == [2013, 2014, 2015, 2016] and m["lignes"] == 240 and m["calibration"] is None
+
+
+def test_reapprendre_donne_les_probabilites_de_l_experience():
+    # Même procédure que dans un pli : mêmes probabilités que fabrique_predire, au niveau 1 et 2, avec Platt.
+    entr, val = table_synthetique(annees=(2013, 2014, 2015, 2016)), table_synthetique(60, annees=(2017,), graine=3)
+    for nom, niveau in (("lasso", 1), ("qda", 2)):
+        p, appris = fabrique_predire(nom, niveau, 42, platt=True)(entr, val)
+        m = reapprendre(nom, niveau, 42, entr, platt=True)
+        assert np.array_equal(predire_probabilites(m, val), p)
+        assert (m["calibration"].a_, m["calibration"].b_) == (appris["platt"]["a"], appris["platt"]["b"])
+
+
+def test_reapprendre_platt_appris_sur_l_entrainement_seul():
+    entr = table_synthetique(annees=(2013, 2014, 2015, 2016))
+    m = reapprendre("lasso", 1, 42, entr, platt=True)
+    assert m["lignes_hors_echantillon"] == 180                      # 240 lignes moins la première année (60)
+    assert reapprendre("lasso", 1, 42, table_synthetique(annees=(2013,)), platt=True)["calibration"] is None
+
+
+def test_reapprendre_enregistre_puis_relu_memes_probabilites(tmp_path):
+    import joblib
+    entr, val = table_synthetique(annees=(2013, 2014, 2015, 2016)), table_synthetique(60, annees=(2017,), graine=3)
+    m = reapprendre("lasso", 1, 42, entr, platt=True)
+    joblib.dump(m, tmp_path / "m.joblib")
+    assert np.array_equal(predire_probabilites(joblib.load(tmp_path / "m.joblib"), val), predire_probabilites(m, val))
+
+
+def test_reapprendre_refuse_le_test_et_les_annees_interdites():
+    entr = table_synthetique(annees=(2013, 2014, 2015, 2016))
+    with pytest.raises(ValueError, match="entraînement"):
+        reapprendre("lasso", 1, 42, entr.assign(partie=np.where(entr["t"] == 2016, "test", "entrainement")))
+    with pytest.raises(ValueError, match="interdites"):
+        reapprendre("lasso", 1, 42, entr, annees_interdites=[2016, 2023])
+    with pytest.raises(ValueError, match="niveau"):
+        reapprendre("lasso", 3, 42, entr)

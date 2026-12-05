@@ -22,5 +22,6 @@ venv/
 Thumbs.db
 desktop.ini
 
-# Modèles sauvegardés (joblib) : régénérés à partir du journal, sauf le modèle final
-modeles/
+# Modèles sauvegardés (joblib) : régénérés par scripts/11_reapprendre.py, sauf le modèle final
+modeles/*
+!modeles/E069.joblib
