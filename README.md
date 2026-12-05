@@ -28,7 +28,8 @@ Projet de machine learning · M2, UE « ML & IA fiable » · **Ousmane SOUMAH** 
 | **Entraînement** | 11 587 lignes, années *t* 2013-2018, 2021, 2022 |
 | **Modèles** | 19 modèles comparés, 79 expériences au journal |
 | **Modèle final** | analyse discriminante linéaire avec rétrécissement, variables du passé, calibration de Platt (E069) |
-| **Test** | 2023-2024, lancé une seule fois, à la fin |
+| **Test** | 2023-2024 (2 796 lignes, 143 décrochages), lancé une seule fois le 05/12/2026 |
+| **Résultat** | PR-AUC 0,174 au test, contre 0,149 pour la taille seule et 0,051 pour le hasard |
 
 ## La question
 
@@ -52,18 +53,23 @@ Pour chaque établissement et chaque année *t*, on regarde s'il **décroche** e
 
 ## Résultats
 
-Validation croisée par année sur l'entraînement, moyenne des 5 plis d'au moins 3 années d'apprentissage :
+**Au test** (2023-2024, lancé une seule fois), moyenne des deux années, avec l'intervalle bootstrap à 95 % par établissement :
 
-| Modèle | PR-AUC | ROC-AUC | Brier |
-|---|--:|--:|--:|
-| Hasard (E001) | 0,0537 | 0,5000 | 0,0508 |
-| Règle naïve : l'activité seule (E002) | 0,1314 | 0,7497 | 0,0492 |
-| **Modèle final (E069)** | **0,2254** | **0,7905** | **0,0474** |
+| Modèle | PR-AUC test | ROC-AUC test | Brier test | PR-AUC validation |
+|---|--:|--:|--:|--:|
+| Hasard (E001) | 0,0511 | 0,5000 | 0,0485 | 0,0537 |
+| Règle naïve : l'activité seule (E002) | 0,1492 | 0,7666 | 0,0463 | 0,1314 |
+| **Modèle final (E069)** | **0,1736** [0,136 ; 0,238] | **0,7843** | **0,0468** | 0,2254 |
 
-La PR-AUC, adaptée à une cible rare, est la mesure principale : le modèle final fait **1,7 fois** mieux que la règle naïve et **4,2 fois** mieux que le hasard.
+La PR-AUC, adaptée à une cible rare, est la mesure principale. La validation est la moyenne des 5 plis d'au moins 3 années d'apprentissage.
+
+- **Le modèle repère réellement les établissements à risque** : parmi les 10 % qu'il juge les plus à risque, 17 à 19 % décrochent vraiment l'année suivante, contre 5 % en moyenne ; ils regroupent environ 35 % des décrochages de l'année.
+- **Il bat la taille seule**, en 2023, en 2024 et sur les 15 définitions de la cible testées, **mais l'écart n'est pas significatif** : +0,024, intervalle [−0,011 ; 0,069].
+- **Il bat nettement le hasard** : 3,4 fois sa PR-AUC.
+- **La validation était optimiste** (0,225 contre 0,174), comme annoncé avant le test : le modèle retenu est le meilleur de 77 essais. Au test, les dix meilleurs candidats sont entre 0,174 et 0,192 : la limite tient aux données plus qu'au modèle.
 
 > [!IMPORTANT]
-> Ces scores sont ceux de la validation. Le test (2023-2024) n'est pas encore lancé : aucun modèle n'a été entraîné, mis à jour ni évalué sur ses données.
+> La plupart des décrochages restent imprévisibles avec la seule SAE. Le modèle est un outil de repérage (resserrer une liste à surveiller), pas de diagnostic. Bilan complet, fiabilité, sous-groupes et limites : [`docs/decisions.md`](docs/decisions.md), bloc « Bilan du test ».
 
 ## Une méthode vérifiable
 
@@ -125,7 +131,7 @@ python -m pytest                     # tests unitaires et d'intégration
 Chaque script dit, en tête de fichier, ce qu'il lit et ce qu'il produit.
 
 > [!WARNING]
-> `scripts/12_test.py` évalue le modèle final sur le test (2023-2024). Il ne se lance **qu'une seule fois** : il refuse de tourner si le code n'est pas commité, si un modèle ne correspond pas à son empreinte, ou si le test a déjà été lancé (`resultats/06_test/test_fait.json`).
+> `scripts/12_test.py` évalue le modèle final sur le test (2023-2024). Il a été lancé **une seule fois**, le 05/12/2026 ; il refuse désormais de tourner, car le test a déjà été lancé (`resultats/06_test/test_fait.json`). Il refuse aussi du code non commité ou un modèle qui ne correspond pas à son empreinte. Ses résultats sont dans `resultats/06_test/`, `resultats/07_equite_regions/` et `resultats/08_interpretation/`.
 
 ## La chaîne de traitement
 
@@ -184,7 +190,7 @@ sae-decrochage-mco/
 - [x] Modèles : 79 expériences au journal, choix sur 5 plis de validation
 - [x] Modèle final E069, réappris sur tout l'entraînement
 - [x] Préparation du test : mesures, bootstrap, fiabilité, sous-groupes, variantes de la cible
-- [ ] Test final (une seule fois)
+- [x] Test final, lancé une seule fois, et son bilan
 - [ ] Application et rapport
 
 ## Licence
