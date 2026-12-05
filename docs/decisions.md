@@ -434,9 +434,65 @@ Décidé après avoir vu le niveau 1 de Parzen (E010) : c'est un essai de plus, 
 - **Simulation** (hors journal, rien d'enregistré ; une version par modèle, 14 modèles, mêmes réglages pli par pli que leurs expériences ; la PR-AUC brute retrouve celle du journal à 0,00005 près) :
   - après Platt, tous les Brier sont entre 0,047 et 0,049, sous le hasard (0,0508) ; les trois modèles mal calibrés sont corrigés : E043 0,0536 → 0,0474, LDA E042 0,0551 → 0,0474, AdaBoost E053 0,090 → 0,0475 ; Parzen E010 0,0542 → 0,0488 ;
   - pour les modèles déjà bien calibrés, Platt ne change presque rien, et dégrade parfois très peu (+0,0001 à +0,0005 : régression linéaire, ACP + Parzen, ACP + k voisins) : d'où le duel sur le Brier ;
-  - la PR-AUC est la même après Platt, sauf Parzen (0,1619 → 0,1598 : ses probabilités valent exactement 0 ou 1, des ex aequo que la calibration ne sépare pas) ;
+  - la PR-AUC est la même après Platt, sauf Parzen (0,1619 → 0,1598). *Correction du 05/12/2026 :* la cause n'était pas Parzen mais l'écrêtage à 10⁻⁶ de la simulation, qui mettait à égalité ses nombreux scores plus petits ; avec le rétrécissement retenu, la PR-AUC de Parzen avec Platt (E073) est la même que sans (E010) au millionième, pli par pli ;
   - E043 par dixième de probabilité (annoncé → observé), le plus haut dixième : 39,2 % → 21,8 % brut, 22,3 % → 21,7 % avec Platt ; lignes à plus de 50 % : 2,7 % → 0,6 % ; reste une petite surestimation des plus sûrs (1,2 % annoncé, 0,7 % observé). En 2022, son Brier calibré égale celui du hasard (0,05215 contre 0,0521) : il bat le hasard sur 4 plis sur 5.
 - **Règle examinée et écartée : exiger un Brier brut meilleur que le hasard.** Elle écarterait E043, la LDA, AdaBoost et Parzen pour un défaut que Platt corrige entièrement, et ferait d'ElasticNet avec passé (E046, 0,2199) le modèle final, qui classe moins bien qu'E043 (écart 0,0055, erreur type 0,0022 : régulier), avec un départage contre Ridge au Brier à la 4e décimale.
+
+**Bilan de Platt et modèle final : E069** *(05/12/2026 ; choix figé avant le réapprentissage final et avant le test)*
+Tableaux : `resultats/06_modeles/tableaux/diagnostic_modeles.csv` (colonnes `duel_*`, `bout_de_chaine`, `brier_*`, `candidat`, `final`) ; scores pli par pli : `resultats/06_modeles/scores_par_pli.csv`.
+- **Platt a été lancé sur le bout de chaîne de chacun des 14 modèles qui battent la règle naïve**, avec le logit borné (E067-E079 ; la régression linéaire, calibrée sur son score lui-même, n'est pas concernée par la borne : E057 garde sa place). Pour les 14, la PR-AUC avec Platt est la même que sans, pli par pli, au millionième : la calibration n'a changé que les probabilités, pas l'ordre.
+- **Duels Platt (Brier, 5 plis ; gain = Brier sans − Brier avec)** :
+
+  | Modèle | Sans → avec Platt | Brier sans → avec | Gain | Plis gagnés | Bout de chaîne |
+  |---|---|---|---|---|---|
+  | AdaBoost | E056 → E077 | 0,1336 → 0,0477 | +0,0859 | 5/5 | E077 |
+  | LDA | E042 → E068 | 0,0551 → 0,0474 | +0,0077 | 5/5 | E068 |
+  | LDA avec rétrécissement | E043 → E069 | 0,0536 → 0,0473 | +0,0063 | 5/5 | E069 |
+  | Parzen | E010 → E073 | 0,0542 → 0,0488 | +0,0054 | 5/5 | E073 |
+  | forêt | E054 → E076 | 0,0480 → 0,0475 | +0,0005 | 4/5 | E076 |
+  | ridge | E044 → E070 | 0,0476 → 0,0470 | +0,0006 | 3/5 | E044 |
+  | lasso | E045 → E071 | 0,0474 → 0,0469 | +0,0005 | 3/5 | E045 |
+  | elastic net | E046 → E072 | 0,0475 → 0,0469 | +0,0005 | 3/5 | E046 |
+  | logistique | E041 → E067 | 0,0481 → 0,0476 | +0,0004 | 3/5 | E041 |
+  | gradient boosting | E050 → E078 | 0,0473 → 0,0470 | +0,0003 | 3/5 | E050 |
+  | bagging | E052 → E079 | 0,0474 → 0,0473 | 0,0000 | 1/5 | E052 |
+  | régression linéaire | E040 → E057 | 0,0470 → 0,0475 | −0,0005 | 1/5 | E040 |
+  | ACP + k voisins | E011 → E074 | 0,0486 → 0,0489 | −0,0003 | 1/5 | E011 |
+  | ACP + Parzen | E049 → E075 | 0,0485 → 0,0489 | −0,0004 | 0/5 | E049 |
+
+  Platt gagne là où les probabilités brutes étaient mauvaises : AdaBoost (scores serrés autour de 0,5, pente a ≈ 4,1 à 4,7 pour les étirer), les deux LDA et Parzen (probabilités trop extrêmes, a ≈ 0,13 à 0,54 pour les resserrer), et la forêt. Pour les modèles déjà bien calibrés, il ne change presque rien, et la version la plus simple est gardée.
+- **Les 19 bouts de chaîne** (PR-AUC et Brier : moyenne des 5 plis ; naïve : plis gagnés contre la règle naïve ; hasard : plis où le Brier bat celui du hasard) :
+
+  | Bout | Modèle | Niveau | Passé | Platt | PR-AUC | Naïve | Brier | Hasard | Candidat |
+  |---|---|---|---|---|---|---|---|---|---|
+  | E069 | LDA avec rétrécissement | 1 | oui | oui | 0,2254 | 5/5 | 0,0473 | 4/5 | oui, **final** |
+  | E046 | elastic net | 1 | oui | non | 0,2199 | 5/5 | 0,0475 | 4/5 | oui |
+  | E045 | lasso | 1 | oui | non | 0,2185 | 5/5 | 0,0474 | 4/5 | oui |
+  | E044 | ridge | 1 | oui | non | 0,2180 | 5/5 | 0,0476 | 4/5 | oui |
+  | E068 | LDA | 1 | oui | oui | 0,2165 | 5/5 | 0,0474 | 5/5 | oui |
+  | E040 | régression linéaire | 1 | oui | non | 0,2165 | 5/5 | 0,0470 | 5/5 | oui |
+  | E041 | logistique | 1 | oui | non | 0,2123 | 5/5 | 0,0481 | 4/5 | oui |
+  | E050 | gradient boosting | 2 | oui | non | 0,2009 | 5/5 | 0,0473 | 5/5 | oui |
+  | E052 | bagging | 2 | oui | non | 0,2007 | 5/5 | 0,0474 | 5/5 | oui |
+  | E076 | forêt | 1 | oui | oui | 0,1995 | 5/5 | 0,0475 | 5/5 | oui |
+  | E077 | AdaBoost | 1 | oui | oui | 0,1911 | 5/5 | 0,0477 | 5/5 | oui |
+  | E049 | ACP + Parzen | 1 | oui | non | 0,1638 | 4/5 | 0,0485 | 5/5 | oui |
+  | E073 | Parzen | 1 | non | oui | 0,1619 | 4/5 | 0,0488 | 4/5 | oui |
+  | E011 | ACP + k voisins | 1 | non | non | 0,1439 | 4/5 | 0,0486 | 5/5 | oui |
+  | E027 | k voisins | 2 | non | non | 0,1631 | 3/5 | 0,0483 | – | non |
+  | E007 | QDA | 1 | non | non | 0,1404 | 2/5 | 0,1682 | – | non |
+  | E017 | CART | 1 | non | non | 0,1299 | 3/5 | 0,0510 | – | non |
+  | E016 | ACP + logistique | 1 | non | non | 0,1201 | 2/5 | 0,0491 | – | non |
+  | E008 | bayésien naïf | 1 | non | non | 0,1105 | 1/5 | 0,5305 | – | non |
+
+  Références : règle naïve E002, PR-AUC 0,1314 ; hasard E001, Brier 0,0508. Les 5 modèles non candidats ne battent pas la règle naïve sur au moins 4 plis : la calibration ne pouvait pas les rendre candidats (elle ne change pas la PR-AUC), elle n'a donc pas été lancée.
+- **Modèle final : E069, LDA avec rétrécissement, niveau 1, avec les variables du passé et la calibration de Platt.**
+  - Le meilleur des 14 candidats en PR-AUC : 0,2254 sur les 5 plis (0,2674 ; 0,2291 ; 0,2860 ; 0,1933 ; 0,1512 pour les validations 2016, 2017, 2018, 2021, 2022), contre 0,1314 pour la règle naïve, battue sur les 5 plis. ROC-AUC 0,7905.
+  - Aucun candidat n'en est très proche (règle d'un écart-type) : le plus proche, elastic net E046, est à 0,0055 de moins pour une erreur type de 0,0022, et ne gagne qu'un pli sur 5 (2021, de 0,0005). Les ensembles d'arbres sont à environ 0,025 de moins. La règle de simplicité ne départage donc rien : E069 est seul, et il est de rang 1 (linéaire).
+  - Probabilités : Brier 0,0473, sous le hasard (0,0508) sur 4 plis sur 5 ; en 2022 (pli 7) les deux sont à 0,0521.
+  - Sur-apprentissage faible : PR-AUC d'entraînement 0,2663, de validation 0,2254 (écart 0,041 ; le deuxième plus petit des 14 candidats, après AdaBoost E077, 0,039 ; les modèles pénalisés sont entre 0,076 et 0,081).
+- **Nombre d'essais.** 79 expériences sont au journal (E001-E079) avant ce choix, dont 2 références ; le modèle retenu est le meilleur de plusieurs essais, le test le mesurera sur des données qui n'ont servi à rien d'autre.
+- **Suite (C5).** Les 14 bouts de chaîne candidats sont réappris sur tout l'entraînement (2013-2018, 2021, 2022) avec leurs réglages (pour les deux du niveau 2, gradient boosting et bagging, la façon de fixer les réglages sur tout l'entraînement sera écrite et montrée avec C5) ; pour ceux avec Platt, a et b sont appris sur des prédictions hors échantillon de tout l'entraînement, comme dans les plis. Ils sont enregistrés (joblib). Puis le test (2023-2024), une seule fois : le score d'E069 est le résultat du projet ; les 13 autres sont donnés pour information et ne changent jamais le choix.
 
 ## Définitions en phrases simples
 
