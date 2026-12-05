@@ -1,0 +1,667 @@
+[
+ {
+  "pli": 1,
+  "annee_validee": 2014,
+  "reglages_choisis": "niveau 1 (moins de 3 années d'entraînement)"
+ },
+ {
+  "pli": 2,
+  "annee_validee": 2015,
+  "reglages_choisis": "niveau 1 (moins de 3 années d'entraînement)"
+ },
+ {
+  "pli": 3,
+  "annee_validee": 2016,
+  "reglages_choisis": {
+   "modele__l2_regularization": 1.0,
+   "modele__learning_rate": 0.1,
+   "modele__max_leaf_nodes": 31
+  },
+  "essais_internes": [
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.1694970056627414,
+    "pr_auc_entrainement_interne": 0.9073754688664675,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.17902602423448483,
+    "pr_auc_entrainement_interne": 0.9913816136995841,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.177689719374706,
+    "pr_auc_entrainement_interne": 0.9954552494483051,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.18973490682950753,
+    "pr_auc_entrainement_interne": 1.0,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.17415240235756818,
+    "pr_auc_entrainement_interne": 0.8629125840637035,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.17633049059623213,
+    "pr_auc_entrainement_interne": 0.9752589202260178,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.1837582504764671,
+    "pr_auc_entrainement_interne": 0.9882140226872438,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.19040468058253296,
+    "pr_auc_entrainement_interne": 0.9999999999999999,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.17220553728066235,
+    "pr_auc_entrainement_interne": 0.6591500457610941,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.16939824327494246,
+    "pr_auc_entrainement_interne": 0.7421043441328279,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.17663970531877018,
+    "pr_auc_entrainement_interne": 0.9242962500939164,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.18258894753555066,
+    "pr_auc_entrainement_interne": 0.981757001629814,
+    "plis_internes": 2
+   }
+  ]
+ },
+ {
+  "pli": 4,
+  "annee_validee": 2017,
+  "reglages_choisis": {
+   "modele__l2_regularization": 10.0,
+   "modele__learning_rate": 0.1,
+   "modele__max_leaf_nodes": 31
+  },
+  "essais_internes": [
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.1799376520866706,
+    "pr_auc_entrainement_interne": 0.8542679752377249,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.17717850546594513,
+    "pr_auc_entrainement_interne": 0.9706915040769829,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.18129195989732608,
+    "pr_auc_entrainement_interne": 0.982831036252599,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.18355793816746166,
+    "pr_auc_entrainement_interne": 0.9999243341404358,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.18218422040073526,
+    "pr_auc_entrainement_interne": 0.8008503632242995,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.1785127372854749,
+    "pr_auc_entrainement_interne": 0.9456894365091566,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.18287794087075404,
+    "pr_auc_entrainement_interne": 0.9687337572491135,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.181855534637867,
+    "pr_auc_entrainement_interne": 0.9998325482390708,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.17990717371126572,
+    "pr_auc_entrainement_interne": 0.6165210308542993,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.17231714071722984,
+    "pr_auc_entrainement_interne": 0.7125465256597584,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.1838794664648213,
+    "pr_auc_entrainement_interne": 0.8812030731743149,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.18745107145198206,
+    "pr_auc_entrainement_interne": 0.9681528682980872,
+    "plis_internes": 3
+   }
+  ]
+ },
+ {
+  "pli": 5,
+  "annee_validee": 2018,
+  "reglages_choisis": {
+   "modele__l2_regularization": 10.0,
+   "modele__learning_rate": 0.1,
+   "modele__max_leaf_nodes": 15
+  },
+  "essais_internes": [
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.1816099215712924,
+    "pr_auc_entrainement_interne": 0.8085596378404223,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.17340535507899674,
+    "pr_auc_entrainement_interne": 0.949441429727303,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.18369607006081334,
+    "pr_auc_entrainement_interne": 0.9639080558648179,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.17530658777794955,
+    "pr_auc_entrainement_interne": 0.9995800793034142,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.18203193260523926,
+    "pr_auc_entrainement_interne": 0.7518445772128788,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.1755761018215053,
+    "pr_auc_entrainement_interne": 0.9131893325412084,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.18118720358759643,
+    "pr_auc_entrainement_interne": 0.9462754249473186,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.18249951137038745,
+    "pr_auc_entrainement_interne": 0.9972181405886293,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.187365092606164,
+    "pr_auc_entrainement_interne": 0.5805131860143762,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.18215715637396024,
+    "pr_auc_entrainement_interne": 0.688384502448093,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.19294114063373258,
+    "pr_auc_entrainement_interne": 0.8423340724315216,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.19075299441639149,
+    "pr_auc_entrainement_interne": 0.9553350647793588,
+    "plis_internes": 4
+   }
+  ]
+ },
+ {
+  "pli": 6,
+  "annee_validee": 2021,
+  "reglages_choisis": {
+   "modele__l2_regularization": 10.0,
+   "modele__learning_rate": 0.1,
+   "modele__max_leaf_nodes": 15
+  },
+  "essais_internes": [
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.1832817902750437,
+    "pr_auc_entrainement_interne": 0.7697883418064825,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.1817755621792277,
+    "pr_auc_entrainement_interne": 0.9288392336182729,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.19064101167408826,
+    "pr_auc_entrainement_interne": 0.945121194581598,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.17880138433073622,
+    "pr_auc_entrainement_interne": 0.9971243306158681,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.1812961728387242,
+    "pr_auc_entrainement_interne": 0.7087382605482586,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.17589867900520076,
+    "pr_auc_entrainement_interne": 0.8823811362425079,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.18091002280046237,
+    "pr_auc_entrainement_interne": 0.918348206109149,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.1901991445078249,
+    "pr_auc_entrainement_interne": 0.9921598359394792,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.1887879132533436,
+    "pr_auc_entrainement_interne": 0.5473206083691878,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.1878034244721046,
+    "pr_auc_entrainement_interne": 0.6607470783851327,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.1936503124367796,
+    "pr_auc_entrainement_interne": 0.8057421796095999,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.19297632375277524,
+    "pr_auc_entrainement_interne": 0.9389430741447345,
+    "plis_internes": 5
+   }
+  ]
+ },
+ {
+  "pli": 7,
+  "annee_validee": 2022,
+  "reglages_choisis": {
+   "modele__l2_regularization": 10.0,
+   "modele__learning_rate": 0.03,
+   "modele__max_leaf_nodes": 15
+  },
+  "essais_internes": [
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.18285153840421323,
+    "pr_auc_entrainement_interne": 0.7401192471694333,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.18212850410366788,
+    "pr_auc_entrainement_interne": 0.9081313565485685,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.19137179922614544,
+    "pr_auc_entrainement_interne": 0.9271492699737717,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 0.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.17771238819187898,
+    "pr_auc_entrainement_interne": 0.9943841225161782,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.18171081189523017,
+    "pr_auc_entrainement_interne": 0.6758092679896079,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.17590145182425684,
+    "pr_auc_entrainement_interne": 0.8548108622148405,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.17958369372864058,
+    "pr_auc_entrainement_interne": 0.8940750501811793,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 1.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.18533212200222227,
+    "pr_auc_entrainement_interne": 0.9860590756660951,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.19373538105714153,
+    "pr_auc_entrainement_interne": 0.5242665350885098,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.03,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.18825589227325532,
+    "pr_auc_entrainement_interne": 0.6403195522921444,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 15
+    },
+    "pr_auc_interne": 0.19322002782800451,
+    "pr_auc_entrainement_interne": 0.7745843614165383,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__l2_regularization": 10.0,
+     "modele__learning_rate": 0.1,
+     "modele__max_leaf_nodes": 31
+    },
+    "pr_auc_interne": 0.1891113781435567,
+    "pr_auc_entrainement_interne": 0.9228770533617316,
+    "plis_internes": 6
+   }
+  ]
+ }
+]
