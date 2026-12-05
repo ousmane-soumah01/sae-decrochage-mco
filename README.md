@@ -97,6 +97,12 @@ cd sae-decrochage-mco
 python -m pip install -r requirements.txt
 ```
 
+L'ACP normée (`scripts/07_acp.Rmd`) demande aussi R, avec les paquets `rmarkdown`, `FactoMineR`, `factoextra`, `ggplot2`, `ggrepel` et `reticulate` :
+
+```r
+install.packages(c("rmarkdown", "FactoMineR", "factoextra", "ggplot2", "ggrepel", "reticulate"))
+```
+
 Puis, depuis la racine du dépôt, dans l'ordre :
 
 ```bash
