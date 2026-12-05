@@ -6,7 +6,7 @@ Règle : docs/decisions.md, bloc « Le test (bloc D) : une seule fois, tout fix�
 
   - refuse de tourner si le code n'est pas commité, si un joblib ne correspond pas à son empreinte
     (resultats/07_reapprentissage/modeles_reappris.csv), ou si le test a déjà été lancé
-    (resultats/08_test/test_fait.json, écrit avant le premier score) ;
+    (resultats/06_test/test_fait.json, écrit avant le premier score) ;
   - les 14 modèles réappris (joblib) sont appliqués tels quels aux passages du test (t = 2023, 2024) ;
     rien n'est appris sur le test ; références apprises sur tout l'entraînement : hasard (part de y = 1),
     règle naïve (logistique sur log(1 + activité), C = 1e6) ;
@@ -15,9 +15,11 @@ Règle : docs/decisions.md, bloc « Le test (bloc D) : une seule fois, tout fix�
   - bootstrap par établissement (50 000 tirages, graine du projet) : PR-AUC et Brier d'E069, écarts
     appariés avec la règle naïve et le hasard ;
   - fiabilité d'E069 : calibration par dixième, précision et rappel parmi les k plus à risque,
-    sous-groupes (catr, stjr, quintile de taille), 15 plus grands coefficients ;
+    sous-groupes (catr, stjr, quintile de taille, région), 15 plus grands coefficients ;
   - après le test, pour information : E069 et les références sur les passages covid (t = 2019, 2020).
-Produit : resultats/08_test/tableaux/*.csv, resultats/08_test/figures/*.png (agrégés seulement) ;
+Produit (agrégés seulement, tableaux/*.csv et figures/*.png) : resultats/06_test/ (scores, bootstrap, calibration,
+k plus à risque, candidats, covid) ; resultats/07_equite_regions/ (sous-groupes, dont la région) ;
+resultats/08_interpretation/ (coefficients d'E069) ;
 donnees/preparees/predictions_test.parquet (ligne par ligne, avec les FINESS : non versionné).
 """
 
@@ -53,6 +55,9 @@ TIRAGES = 50_000
 C_SANS_PENALITE = 1e6
 KS_REPERES = (50, 100)                      # et les 10 % les plus à risque
 KS_COURBE = np.arange(10, 301, 5)
+SOUS_GROUPES = ("catr", "stjr", "quintile_taille", "reg_actuelle")
+LIBELLES_SOUS_GROUPES = {"catr": "catégorie d'établissement", "stjr": "statut juridique",
+                         "quintile_taille": "quintile de taille (1 = plus petits)", "reg_actuelle": "région (2016)"}
 BLEU, ORANGE, GRIS, GRILLE, GRIS_CLAIR = "#2a78d6", "#eb6834", "#6b6a64", "#e6e5e0", "#b9b7af"
 NOMS = {"E001": "hasard", "E002": "règle naïve (taille seule)"}
 STYLE = {"E002": dict(color=ORANGE, linewidth=2), "E001": dict(color=GRIS, linewidth=1.5, linestyle="--")}
@@ -220,14 +225,64 @@ def figure_validation_au_test(scores_validation, scores_test_, final, chemin):
     enregistrer(fig, chemin)
 
 
+def figure_sous_groupes(sous_groupes, final, chemin):
+    """PR-AUC d'E069 et du hasard (part de y = 1) par modalité ; « trop peu de cas » : barre grise, sans valeur."""
+    variables = list(dict.fromkeys(sous_groupes["variable"]))
+    hauteurs = [max(2.2, 0.32 * (sous_groupes["variable"] == v).sum() + 1) for v in variables]
+    fig, axes = plt.subplots(len(variables), 1, figsize=(7.5, sum(hauteurs)),
+                             gridspec_kw={"height_ratios": hauteurs})
+    for ax, v in zip(np.atleast_1d(axes), variables):
+        g = sous_groupes[sous_groupes["variable"] == v].reset_index(drop=True)
+        y = np.arange(len(g))
+        assez = ~g["trop_peu_de_cas"].astype(bool)
+        ax.barh(y[assez], g.loc[assez, "pr_auc"], color=BLEU, height=0.6,
+                label=f"{final} : PR-AUC (sous-groupes d'au moins 10 y = 1)")
+        ax.scatter(g.loc[assez, "pr_auc_hasard"], y[assez], marker="|", s=220, color=GRIS, zorder=3,
+                   label="hasard (part de y = 1 du sous-groupe)")
+        for i, r in g.iterrows():
+            texte = (f"{r['pr_auc']:.3f} · {int(r['y1'])} y = 1" if assez[i]
+                     else f"trop peu de cas ({int(r['y1'])} y = 1) : non commenté")
+            ax.text((r["pr_auc"] if assez[i] and pd.notna(r["pr_auc"]) else 0) + 0.005, i, texte, va="center",
+                    fontsize=7, color=GRIS)
+        ax.set_yticks(y, [f"{m} ({n})" for m, n in zip(g["modalite"], g["lignes"])], fontsize=7.5)
+        ax.set_ylim(len(g) - 0.4, -0.6)
+        ax.set_xlim(0, max(1e-3, sous_groupes["pr_auc"].max(skipna=True)) * 1.35)
+        ax.set_title(LIBELLES_SOUS_GROUPES.get(v, v) + " (entre parenthèses : nombre de lignes)", fontsize=9)
+        axe_sobre(ax)
+    np.atleast_1d(axes)[-1].set_xlabel("PR-AUC au test, 2023 et 2024 regroupées", color=GRIS)
+    poignees, libelles = np.atleast_1d(axes)[0].get_legend_handles_labels()
+    fig.suptitle(f"{final} par sous-groupe : marche-t-il partout ?", fontsize=10, y=0.995)
+    fig.legend(poignees, libelles, loc="upper center", ncol=2, frameon=False, fontsize=8,
+               bbox_to_anchor=(0.5, 0.985))
+    fig.tight_layout(rect=(0, 0, 1, 0.975))
+    fig.savefig(chemin, dpi=150)
+    plt.close(fig)
+
+
+def figure_coefficients(coef, final, chemin):
+    """Les 15 plus grands coefficients d'E069 (variables centrées-réduites : comparables entre elles)."""
+    c = coef.iloc[::-1]
+    fig, ax = plt.subplots(figsize=(7, 5))
+    ax.barh(c["variable"], c["coefficient"], color=[ORANGE if v > 0 else BLEU for v in c["coefficient"]],
+            height=0.6)
+    ax.axvline(0, color=GRIS, linewidth=1)
+    ax.set_xlabel("coefficient (variables centrées-réduites) ; > 0 : plus de risque, < 0 : moins de risque",
+                  color=GRIS, fontsize=8)
+    ax.set_title(f"{final} : les 15 plus grands coefficients, appris sur l'entraînement", fontsize=9)
+    axe_sobre(ax)
+    ax.tick_params(axis="y", labelsize=7.5)
+    enregistrer(fig, chemin)
+
+
 def main():
     config = charger_config()
     racine, graine, d = racine_projet(), config["projet"]["graine"], config["decoupage"]
     commit, modifie = version_du_code(racine)
     if modifie:
         sys.exit("Code modifié non commité (src/, scripts/, config.yaml) : commiter avant le test.")
-    sortie = racine / "resultats" / "08_test"
+    sortie = racine / "resultats" / "06_test"
     tableaux, figures = sortie / "tableaux", sortie / "figures"
+    equite, interpretation = racine / "resultats" / "07_equite_regions", racine / "resultats" / "08_interpretation"
     try:
         fichier_fait = verifier_premier_lancement(sortie)
     except RuntimeError as erreur:
@@ -264,8 +319,9 @@ def main():
     marquer_lancement(fichier_fait, {"etat": "commencé", "date": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
                                      "commit": commit, "empreinte_table": signature, "modele_final": final,
                                      "joblib": dict(zip(reappris["id"], reappris["md5"])), "tirages": TIRAGES})
-    tableaux.mkdir(parents=True, exist_ok=True)
-    figures.mkdir(parents=True, exist_ok=True)
+    for dossier in (sortie, equite, interpretation):
+        (dossier / "tableaux").mkdir(parents=True, exist_ok=True)
+        (dossier / "figures").mkdir(parents=True, exist_ok=True)
     debut = time.time()
 
     p_hasard = float(entrainement["y"].mean())
@@ -273,7 +329,7 @@ def main():
                                                                     entrainement["y"])
 
     def predictions(donnees, nom_partie):
-        p = donnees[["fi", "t", "y", "classe", "activite", "catr", "stjr"]].copy()
+        p = donnees[["fi", "t", "y", "classe", "activite", "catr", "stjr", "reg_actuelle"]].copy()
         p["partie"] = nom_partie
         p["p_E001"] = p_hasard
         p["p_E002"] = naive.predict_proba(np.log1p(donnees[["activite"]]))[:, 1]
@@ -328,15 +384,15 @@ def main():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         sous_groupes = pd.concat([scores_par_sous_groupe(pt, f"p_{final}", v, p_hasard)
-                                  for v in ("catr", "stjr", "quintile_taille")])
-    sous_groupes.to_csv(tableaux / "sous_groupes_test.csv", index=False)
+                                  for v in SOUS_GROUPES])
+    sous_groupes.to_csv(equite / "tableaux" / "sous_groupes_test.csv", index=False)
     pd.DataFrame({"quintile": [1, 2, 3, 4], "borne_haute_activite": bornes}).to_csv(
-        tableaux / "bornes_quintiles_taille.csv", index=False)
+        equite / "tableaux" / "bornes_quintiles_taille.csv", index=False)
     pipe = modeles[final]["pipeline"]
     coef = pd.DataFrame({"variable": pipe.named_steps["preparation"].noms_,
                          "coefficient": pipe.named_steps["modele"].coef_[0]})
-    coef.reindex(coef["coefficient"].abs().sort_values(ascending=False).index).head(15).to_csv(
-        tableaux / f"coefficients_{final}.csv", index=False)
+    coef = coef.reindex(coef["coefficient"].abs().sort_values(ascending=False).index).head(15)
+    coef.to_csv(interpretation / "tableaux" / f"coefficients_{final}.csv", index=False)
 
     # Après le test, pour information : passages covid
     with warnings.catch_warnings():
@@ -360,8 +416,11 @@ def main():
                               tous, final, figures / "validation_au_test.png")
     figure_pr_roc(pc, final, figures / "courbes_pr_covid.png", figures / "courbes_roc_covid.png", "covid")
     figure_calibration(calibrations_covid, figures / "calibration_covid.png", "covid 2019-2020")
+    figure_sous_groupes(sous_groupes, final, equite / "figures" / "sous_groupes_test.png")
+    figure_coefficients(coef, final, interpretation / "figures" / f"coefficients_{final}.png")
 
-    produits = sorted([*tableaux.glob("*.csv"), *figures.glob("*.png")])
+    produits = sorted(p for dossier in (sortie, equite, interpretation)
+                      for p in [*(dossier / "tableaux").glob("*.csv"), *(dossier / "figures").glob("*.png")])
     marquer_lancement(fichier_fait, {"etat": "terminé", "date": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
                                      "commit": commit, "empreinte_table": signature, "modele_final": final,
                                      "joblib": dict(zip(reappris["id"], reappris["md5"])), "tirages": TIRAGES,
@@ -373,7 +432,7 @@ def main():
           f"[{r.at[f'pr_auc_{final}', 'borne_basse_95']:.4f} ; {r.at[f'pr_auc_{final}', 'borne_haute_95']:.4f}] ;"
           f" règle naïve {moy.at['E002', 'pr_auc']:.4f} ; hasard {moy.at['E001', 'pr_auc']:.4f}")
     print(f"Brier {final} {m['brier']:.4f} ; hasard {moy.at['E001', 'brier']:.4f}")
-    print(f"Tableaux : {tableaux} ; figures : {figures}")
+    print(f"Résultats : {sortie}, {equite}, {interpretation}")
 
 
 if __name__ == "__main__":
