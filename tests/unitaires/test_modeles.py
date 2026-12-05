@@ -7,7 +7,7 @@ import pytest
 from src.cases_vides import CAPACITES
 from src.modeles import (AVANT, RATIOS, VALEUR_HORS_PLAGE, NoyauParzen, PreparationArbres, PreparationLisse,
                          catalogue, choisir_reglages, construire, fabrique_predire, groupes_de_variables)
-from src.variables import QUANTITES_MCO, RETIREES_DES_MODELES
+from src.variables import QUANTITES_MCO, RETIREES_DES_MODELES, VARIABLES_DU_PASSE
 
 pytestmark = pytest.mark.unitaire
 
@@ -212,3 +212,22 @@ def test_les_modeles_apprennent_avec_le_passe():
             pipe.set_params(modele__n_estimators=10)
         p = pipe.fit(entr, entr["y"]).predict_proba(val)[:, 1]
         assert np.isfinite(p).all(), nom
+
+
+def test_passe_sans_information_au_pli_1_ne_change_rien_en_validation():
+    # Entraînement sur une seule année sans passé (pli 1 : 2013) : variables toutes vides, indicateur à 1.
+    entr = ajouter_passe(table_synthetique(annees=(2013,)))
+    entr[["ecart_passe", "ecart_passe_abs", "ecart_capacites_passe"]] = np.nan
+    entr["passe_inconnu"] = 1
+    val = ajouter_passe(table_synthetique(60, annees=(2014,), graine=3), graine=8)
+    m = PreparationLisse().fit(entr).matrice(val)
+    assert (m["ecart_passe"] == 0).all() and (m["passe_inconnu"] == 1).all()
+    a = PreparationArbres().fit(entr).transform(val)
+    assert a["ecart_passe"].isna().all() and (a["passe_inconnu"] == 1).all()
+    h = PreparationArbres(ratios_vides="hors_plage").fit(entr).transform(val)
+    assert (h["ecart_passe"] == 0).all()
+    avec = construire("lasso", 42).fit(entr, entr["y"]).predict_proba(val)[:, 1]
+    sans = construire("lasso", 42).fit(entr.drop(columns=VARIABLES_DU_PASSE), entr["y"]).predict_proba(
+        val.drop(columns=VARIABLES_DU_PASSE))[:, 1]
+    # liblinear : des colonnes constantes en plus changent un peu le chemin de l'optimisation, pas le modèle
+    assert np.allclose(avec, sans, rtol=1e-2, atol=1e-6)

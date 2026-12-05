@@ -16,7 +16,9 @@ Règles (docs/decisions.md : « Cases vides », « Variables », plan des modèl
   - variables du passé (si la table les contient : 10_modeles.py --passe) : vides quand le passé est
     inconnu, l'indicateur passe_inconnu le dit ; modèles « lisses » : écarts ramenés entre le 1er et
     le 99e centile du pli, puis case vide -> médiane du pli ; arbres : case vide gardée (AdaBoost :
-    médiane du pli) ;
+    médiane du pli) ; une variable du passé sans information dans l'entraînement du pli (toujours
+    vide, ou constante : pli 1, appris sur 2013 seul) prend sa valeur constante partout, validation
+    comprise (0 si elle est toujours vide ; arbres : vide), car le modèle ne peut rien en apprendre ;
   - tout ce qui est appris (médianes, plafond, modalités, moyennes, écarts-types) l'est sur
     l'entraînement du pli seulement ; y n'est jamais lu par une préparation ;
   - niveau 1 : réglages fixes ; niveau 2 : grille fixée avant tout résultat, réglages choisis
@@ -93,6 +95,18 @@ def regler_incoherences(table):
     return table
 
 
+def passe_sans_information(X, colonnes, si_vide):
+    """Variables du passé toujours vides ou constantes dans X : {colonne: valeur à mettre partout}.
+
+    Valeur : la constante observée, ou si_vide quand la colonne n'a aucune valeur."""
+    constantes = {}
+    for c in colonnes:
+        valeurs = X[c].dropna().unique()
+        if len(valeurs) <= 1:
+            constantes[c] = float(valeurs[0]) if len(valeurs) else si_vide
+    return constantes
+
+
 # ------------------------------------------------------------------ préparations
 class PreparationLisse(BaseEstimator, TransformerMixin):
     """Modèles linéaires, à distances et paramétriques : rien de vide, tout sur la même échelle."""
@@ -106,6 +120,8 @@ class PreparationLisse(BaseEstimator, TransformerMixin):
         self.modalites_ = {c: sorted(X[c].dropna().astype(str).unique()) for c in self.groupes_["categorielles"]}
         self.passe_ = {c: (float(X[c].quantile(CENTILES_PASSE[0])), float(X[c].quantile(CENTILES_PASSE[1])),
                            float(X[c].median())) for c in self.groupes_["passe"]}
+        self.passe_constantes_ = passe_sans_information(
+            X, self.groupes_["passe"] + [c for c in [PASSE_BINAIRE] if c in self.groupes_["binaires"]], 0.0)
         m = self.matrice(X, deja_regle=True)
         self.noms_ = list(m.columns)
         self.moyennes_, self.ecarts_ = m.mean(), m.std(ddof=0).replace(0, 1.0)
@@ -124,7 +140,10 @@ class PreparationLisse(BaseEstimator, TransformerMixin):
                             for c, modalites in self.modalites_.items() for m in modalites}, index=X.index)
         passe = pd.DataFrame({c: X[c].clip(bas, haut).fillna(mediane)
                               for c, (bas, haut, mediane) in self.passe_.items()}, index=X.index)
-        return pd.concat([q, X[["log_activite"] + self.groupes_["binaires"]].astype(float), passe, cat], axis=1)
+        m = pd.concat([q, X[["log_activite"] + self.groupes_["binaires"]].astype(float), passe, cat], axis=1)
+        for c, valeur in self.passe_constantes_.items():
+            m[c] = valeur
+        return m
 
     def transform(self, X):
         m = self.matrice(X)[self.noms_]
@@ -152,6 +171,9 @@ class PreparationArbres(BaseEstimator, TransformerMixin):
         self.imputation_ = MedianeEtIndicateurs(self.groupes_["quantites"]).fit(X)
         self.modalites_ = {c: sorted(X[c].dropna().astype(str).unique()) for c in self.groupes_["categorielles"]}
         self.medianes_passe_ = X[self.groupes_["passe"]].median()
+        self.passe_constantes_ = passe_sans_information(
+            X, self.groupes_["passe"] + [c for c in [PASSE_BINAIRE] if c in self.groupes_["binaires"]],
+            0.0 if self.ratios_vides == "hors_plage" else np.nan)
         self.noms_ = list(self.transform(X, deja_regle=True).columns)
         return self
 
@@ -167,6 +189,8 @@ class PreparationArbres(BaseEstimator, TransformerMixin):
             passe = passe.fillna(self.medianes_passe_)
         sortie = pd.concat([q, X[["activite"]].astype(float), r, X[self.groupes_["binaires"]].astype(float), passe],
                            axis=1)
+        for c, valeur in self.passe_constantes_.items():
+            sortie[c] = valeur
         for c, modalites in self.modalites_.items():
             valeurs = X[c].astype(str).where(X[c].notna())
             if self.categories == "pandas":
