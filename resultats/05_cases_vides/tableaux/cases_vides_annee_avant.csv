@@ -1,0 +1,14 @@
+colonne,cases_vides,site_absent_t_1,vide_aussi_en_t_1,regle_t_1_egal_0,regle_t_1_positif,controle_t_1_et_t_plus_1_declares,controle_dont_t_plus_1_egal_t_1,regle_s_applique
+lit_med,40,19,10,8,3,7,3,11
+lit_chi,11,1,2,5,3,4,4,8
+lit_obs,44,10,12,16,6,19,14,22
+lit_mco,1,0,0,0,1,0,0,1
+jli_med,95,35,43,13,4,10,5,17
+jli_chi,23,7,4,7,5,5,4,12
+jli_obs,80,16,34,22,8,25,18,30
+jli_mco,2,2,0,0,0,0,0,0
+pla_med,187,34,79,65,9,47,25,74
+pla_chi,10,3,2,5,0,4,2,5
+pla_obs,269,63,129,71,6,49,34,77
+pla_mco,21,5,6,9,1,8,2,10
+total,783,195,321,221,46,178,111,267

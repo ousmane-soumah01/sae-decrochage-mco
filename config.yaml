@@ -88,5 +88,35 @@ cible:
 decoupage:
   passages_exclus: [2019, 2020]          # passages Covid 2019->2020 et 2020->2021 : analysés à part
   annees_test: [2023, 2024]              # test final, utilisé une seule fois
-  annees_min_entrainement: 1             # premier pli de la validation croisée (1 : tous les plis ;
-                                         # 3 : les plis d'au moins 3 années, point encore ouvert)
+  annees_min_entrainement: 1             # premier pli de la validation croisée : tous les plis sont
+                                         # calculés (7 plis, courbe d'apprentissage)
+  annees_min_choix_modele: 3             # le modèle est choisi sur la moyenne des plis d'au moins
+                                         # 3 années d'entraînement (5 plis)
+  plis_gagnes_min: 4                     # et n'est retenu que s'il bat la règle naïve (E002) sur la
+                                         # moyenne de tous les plis et sur au moins 4 de ces 5 plis
+
+# -----------------------------------------------------------------------------
+# Choix du modèle final (docs/decisions.md), sur la validation seulement, avant le test
+#   candidat : bat la règle naïve (decoupage.plis_gagnes_min) avec un code commité ;
+#   très proche du meilleur : écart moyen pli par pli <= ecart_types_proche x erreur type ;
+#   modèle final : le plus simple des très proches, puis le meilleur Brier.
+# -----------------------------------------------------------------------------
+choix_modele:
+  ecart_types_proche: 1                  # règle d'un écart-type (erreur type des écarts sur les 5 plis)
+  simplicite:                            # du plus simple au plus complexe ; chaque modèle une seule fois
+    - [regression_lineaire, logistique, lda, lda_retrecissement, ridge, lasso, elasticnet]   # coefficients lisibles
+    - [cart]                                                                                  # un seul arbre
+    - [bayes_naif, qda, knn, parzen, acp_knn, acp_parzen, acp_logistique]                    # densités, voisins, ACP
+    - [bagging, foret, adaboost, gradient_boosting]                                          # ensembles
+  remplacees:                            # expérience gardée au journal mais refaite : elle n'est plus candidate
+    E014: E022                           # Lasso sans graine -> Lasso reproductible (05/12/2026)
+    E015: E023                           # ElasticNet sans graine -> ElasticNet reproductible (05/12/2026)
+    E058: E067                           # logistique + Platt, logit borné par rétrécissement (05/12/2026)
+    E059: E068                           # LDA + Platt, logit borné par rétrécissement (05/12/2026)
+    E060: E069                           # LDA avec rétrécissement + Platt, logit borné par rétrécissement (05/12/2026)
+    E061: E070                           # Ridge + Platt, logit borné par rétrécissement (05/12/2026)
+    E062: E071                           # Lasso + Platt, logit borné par rétrécissement (05/12/2026)
+    E063: E072                           # ElasticNet + Platt, logit borné par rétrécissement (05/12/2026)
+    E064: E073                           # Parzen + Platt, logit borné par rétrécissement (05/12/2026)
+    E065: E074                           # ACP + k voisins + Platt, logit borné par rétrécissement (05/12/2026)
+    E066: E075                           # ACP + Parzen + Platt, logit borné par rétrécissement (05/12/2026)

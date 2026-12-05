@@ -10,7 +10,7 @@ Validation croisée par année, sur l'entraînement seulement (src.evaluation) :
     (le classement est celui de l'opposé de l'activité ; la logistique donne des probabilités).
 Une expérience déjà dans le journal n'est ni recalculée ni remplacée.
 Produit :
-  - resultats/05_modeles/journal_experiences.csv, scores_par_pli.csv, parametres/E00x.json ;
+  - resultats/06_modeles/journal_experiences.csv, scores_par_pli.csv, parametres/E00x.json ;
   - resultats/04_references/tableaux/references_par_population.csv : moyennes sur les plis,
     par population, de la règle naïve et du hasard ;
   - resultats/04_references/figures/references_par_pli.png : PR-AUC et ROC-AUC pli par pli.
@@ -79,7 +79,7 @@ def main():
     table = pd.read_parquet(chemin_table)
     entrainement = table[table["partie"] == "entrainement"].sort_values(["t", "fi"]).reset_index(drop=True)
     plis = plis_par_annee(entrainement["t"].to_numpy(), config["decoupage"]["annees_min_entrainement"])
-    dossier = racine / "resultats" / "05_modeles"
+    dossier = racine / "resultats" / "06_modeles"
     commit, modifie = version_du_code(racine)
     deja = (pd.read_csv(dossier / FICHIER_JOURNAL, dtype=str)["id"].tolist()
             if (dossier / FICHIER_JOURNAL).exists() else [])

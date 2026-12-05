@@ -44,7 +44,10 @@ CONFIG_MINIMALE = {
               "compensation_min": 0.5, "retirer_restructurations": True,
               "reprise": {"active": True, "perte_min": 30, "part_perte_min": 1.0, "tolerance_absolue": 2,
                           "tolerance_relative": 0.1, "candidats_max": 6, "part_activite_min": 0.5}},
-    "decoupage": {"passages_exclus": [2019, 2020], "annees_test": [2023, 2024], "annees_min_entrainement": 1},
+    "decoupage": {"passages_exclus": [2019, 2020], "annees_test": [2023, 2024], "annees_min_entrainement": 1,
+                  "annees_min_choix_modele": 3, "plis_gagnes_min": 4},
+    "choix_modele": {"ecart_types_proche": 1, "simplicite": [["logistique", "lda"], ["cart"], ["foret"]],
+                     "remplacees": {"E001": "E002"}},
 }
 
 
@@ -212,7 +215,31 @@ def test_verifier_config_refuse_un_test_vide(config):
     with pytest.raises(ValueError, match="annees_test"):
         verifier_config(config)
 
+def test_verifier_config_refuse_un_choix_sur_moins_d_annees_que_les_plis(config):
+    config["decoupage"]["annees_min_choix_modele"] = 0
+    with pytest.raises(ValueError, match="annees_min_choix_modele"):
+        verifier_config(config)
+
+
 def test_verifier_config_refuse_zero_annee_d_entrainement(config):
     config["decoupage"]["annees_min_entrainement"] = 0
     with pytest.raises(ValueError, match="annees_min_entrainement"):
         verifier_config(config)
+
+
+def test_verifier_config_refuse_un_modele_a_deux_rangs_de_simplicite(config):
+    config["choix_modele"]["simplicite"] = [["logistique", "cart"], ["cart"]]
+    with pytest.raises(ValueError, match="plusieurs fois"):
+        verifier_config(config)
+
+
+def test_verifier_config_refuse_un_remplacement_en_chaine(config):
+    config["choix_modele"]["remplacees"] = {"E001": "E002", "E002": "E003"}
+    with pytest.raises(ValueError, match="remplacée"):
+        verifier_config(config)
+
+
+def test_le_vrai_config_range_chacun_des_modeles_une_fois():
+    from src.modeles import catalogue
+    rangs = charger_config()["choix_modele"]["simplicite"]
+    assert sorted(m for r in rangs for m in r) == sorted(catalogue(42))

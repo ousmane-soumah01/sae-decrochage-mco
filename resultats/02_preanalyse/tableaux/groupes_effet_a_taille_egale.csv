@@ -1,0 +1,3 @@
+lignes,n,auc_sites_entite,auc_part_site,auc_moins_log_activite,coef_groupe_a_taille_egale,rapport_de_cotes_groupe
+toutes les lignes du champ,11780,0.5271,0.4582,0.7308,0.5355,1.7082
+lignes évaluées (sans restructurations),11587,0.4598,0.5329,0.7618,-0.1543,0.857

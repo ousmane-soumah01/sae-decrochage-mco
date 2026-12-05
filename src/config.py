@@ -26,7 +26,9 @@ CLES_OBLIGATOIRES = {
     "perimetre": ["seuil_petits_etablissements", "capacite_mco_requise"],
     "cible": ["reference", "ecart_points", "sortie_est_un_decrochage", "fermeture_en_cours_est_une_sortie",
               "compensation_min", "reprise", "retirer_restructurations"],
-    "decoupage": ["passages_exclus", "annees_test", "annees_min_entrainement"],
+    "decoupage": ["passages_exclus", "annees_test", "annees_min_entrainement", "annees_min_choix_modele",
+                  "plis_gagnes_min"],
+    "choix_modele": ["ecart_types_proche", "simplicite", "remplacees"],
 }
 
 # Clés de cible.reprise (reprise des capacités par un autre site).
@@ -114,6 +116,27 @@ def verifier_config(config):
         raise ValueError(f"decoupage : années à la fois exclues et au test : {communes}.")
     if decoupage["annees_min_entrainement"] < 1:
         raise ValueError("decoupage.annees_min_entrainement doit valoir au moins 1.")
+    if decoupage["annees_min_choix_modele"] < decoupage["annees_min_entrainement"]:
+        raise ValueError("decoupage.annees_min_choix_modele doit valoir au moins annees_min_entrainement.")
+    if decoupage["plis_gagnes_min"] < 0:
+        raise ValueError("decoupage.plis_gagnes_min doit être positif ou nul.")
+
+    # 7. Choix du modèle : un nombre d'erreurs types positif, des rangs de simplicité sans doublon
+    choix = config["choix_modele"]
+    if choix["ecart_types_proche"] < 0:
+        raise ValueError("choix_modele.ecart_types_proche doit être positif ou nul.")
+    rangs = choix["simplicite"]
+    if not rangs or not all(isinstance(r, list) and r for r in rangs):
+        raise ValueError("choix_modele.simplicite : une liste de listes de modèles, non vides.")
+    tous = [m for r in rangs for m in r]
+    doublons = sorted({m for m in tous if tous.count(m) > 1})
+    if doublons:
+        raise ValueError(f"choix_modele.simplicite : modèles présents plusieurs fois : {doublons}.")
+    remplacees = choix["remplacees"] or {}
+    if not isinstance(remplacees, dict):
+        raise ValueError("choix_modele.remplacees : un dictionnaire « expérience remplacée: expérience qui compte ».")
+    if set(remplacees) & set(remplacees.values()):
+        raise ValueError("choix_modele.remplacees : une expérience qui compte ne peut pas être elle-même remplacée.")
 
 
 def charger_config(chemin=None):

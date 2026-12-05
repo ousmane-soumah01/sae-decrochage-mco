@@ -52,3 +52,7 @@ inc_places_vides_avec_venues,nombre,0.0,0.0,0.0
 inc_sej0_superieur_a_sejhc,nombre,0.0,0.0,0.0
 inc_jou_trop_bas,nombre,0.0,0.0,0.0
 inc_lits_zero_avec_journees,nombre,0.0,0.0,0.0
+ecart_passe,nombre,13.72,0.61,0.85
+ecart_passe_abs,nombre,13.72,0.61,0.85
+ecart_capacites_passe,nombre,13.72,0.64,0.85
+passe_inconnu,nombre,0.0,0.0,0.0

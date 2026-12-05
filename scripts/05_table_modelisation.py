@@ -6,8 +6,9 @@ Lancement, depuis la racine du dépôt (après scripts/03_panel.py) :
 Chaque ligne est un passage t -> t+1 dont la cible est connue et qui n'est pas une
 restructuration probable (src.decoupage.lignes_evaluees) : fi, t, y, la classe (stable,
 decrochage ou sortie : pour évaluer à part décrochages et sorties ; jamais une variable), la partie
-(entrainement, test ou covid, selon config.yaml › decoupage) et les variables connues en t
-(src.variables.variables_explicatives). Décisions : docs/decisions.md.
+(entrainement, test ou covid, selon config.yaml › decoupage), les variables connues en t
+(src.variables.variables_explicatives) et les 4 variables du passé (src.variables.variables_du_passe :
+l'année d'avant est t-1, sauf 2019 pour t = 2021). Décisions : docs/decisions.md.
 Trois vérifications (le script s'arrête si l'une échoue) :
   - aucune variable interdite (identifiant ou information de t+1) ;
   - chaque passage évalué retrouve sa ligne du panel en t, une seule fois ;
@@ -36,7 +37,8 @@ from src.chargement import empiler_table  # noqa: E402
 from src.cible import classer, construire_passages, restructurations  # noqa: E402
 from src.config import charger_config, chemin_donnees, racine_projet  # noqa: E402
 from src.decoupage import lignes_evaluees, separer_test  # noqa: E402
-from src.variables import CATEGORIELLES, variables_explicatives, verifier_sans_fuite  # noqa: E402
+from src.variables import (CATEGORIELLES, references_du_passe, variables_du_passe,  # noqa: E402
+                           variables_explicatives, verifier_sans_fuite)
 
 PARTIES = ["entrainement", "test", "covid"]
 
@@ -73,10 +75,15 @@ def main():
     table["y"] = table["y"].astype(int)
     table = table.sort_values(["t", "fi"]).reset_index(drop=True)
 
+    # 4. Variables du passé : lues dans l'année d'avant (jamais 2020), à côté des variables de t
+    table = pd.concat([table, variables_du_passe(table, panel, references_du_passe(panel, config))], axis=1)
+    noms_variables = [c for c in table.columns if c not in ("fi", "t", "y", "classe", "partie")]
+    verifier_sans_fuite(noms_variables)
+
     sortie = chemin_donnees(config, "dossier_preparees") / "modelisation_mco.parquet"
     table.to_parquet(sortie, index=False)
 
-    # 4. Contrôles
+    # 5. Contrôles
     tableaux = racine_projet() / "resultats" / "03_exploration" / "tableaux"
     tableaux.mkdir(parents=True, exist_ok=True)
     par_annee = table.groupby(["partie", "t"]).agg(lignes=("y", "size"), y1=("y", "sum"))
