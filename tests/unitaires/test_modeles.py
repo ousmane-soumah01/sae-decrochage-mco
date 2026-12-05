@@ -106,10 +106,10 @@ def test_noyau_de_parzen_calcule_a_la_main():
     assert p[0] == pytest.approx(0.5) and p[1] == pytest.approx(1 / (1 + np.exp(-2)))
 
 
-def test_les_18_modeles_apprennent_et_predisent():
+def test_les_19_modeles_apprennent_et_predisent():
     entr, val = table_synthetique(), table_synthetique(60, graine=3)
     noms = list(catalogue(42))
-    assert len(noms) == 18
+    assert len(noms) == 19
     for nom in noms:
         pipe = construire(nom, 42)
         if nom in ("bagging", "foret", "adaboost"):
@@ -142,6 +142,16 @@ def test_niveau_2_garde_le_niveau_1_avec_moins_de_3_annees():
     entr = table_synthetique(annees=(2013, 2014))
     p, appris = fabrique_predire("qda", 2, 42)(entr, table_synthetique(20, annees=(2015,), graine=5))
     assert appris["reglages_choisis"].startswith("niveau 1")
+
+
+def test_acp_parzen_remet_les_composantes_a_variance_1():
+    entr = table_synthetique()
+    pipe = construire("acp_parzen", 42)
+    assert pipe.named_steps["acp"].whiten and pipe.named_steps["modele"].largeur == 0.5
+    assert construire("acp_knn", 42).named_steps["acp"].whiten is False      # inchangé pour les autres ACP
+    pipe.fit(entr, entr["y"])
+    z = pipe[:-1].transform(entr)
+    assert z.shape[1] == 5 and np.allclose(z.std(axis=0, ddof=1), 1, atol=1e-6)
 
 
 def test_cart_prend_l_elagage_sur_le_chemin_de_l_entrainement():

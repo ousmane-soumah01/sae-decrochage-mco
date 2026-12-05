@@ -232,7 +232,7 @@ def test_verifier_config_refuse_un_modele_a_deux_rangs_de_simplicite(config):
         verifier_config(config)
 
 
-def test_le_vrai_config_range_chacun_des_18_modeles_une_fois():
+def test_le_vrai_config_range_chacun_des_modeles_une_fois():
     from src.modeles import catalogue
     rangs = charger_config()["choix_modele"]["simplicite"]
     assert sorted(m for r in rangs for m in r) == sorted(catalogue(42))

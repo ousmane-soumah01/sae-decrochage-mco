@@ -106,5 +106,5 @@ choix_modele:
   simplicite:                            # du plus simple au plus complexe ; chaque modèle une seule fois
     - [regression_lineaire, logistique, lda, lda_retrecissement, ridge, lasso, elasticnet]   # coefficients lisibles
     - [cart]                                                                                  # un seul arbre
-    - [bayes_naif, qda, knn, parzen, acp_knn, acp_logistique]                                # densités, voisins, ACP
+    - [bayes_naif, qda, knn, parzen, acp_knn, acp_parzen, acp_logistique]                    # densités, voisins, ACP
     - [bagging, foret, adaboost, gradient_boosting]                                          # ensembles

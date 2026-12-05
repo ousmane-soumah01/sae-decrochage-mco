@@ -1,4 +1,4 @@
-"""Étape 10 : les 18 modèles, au niveau 1 (réglages fixes) puis au niveau 2 (grille imbriquée).
+"""Étape 10 : les 19 modèles, au niveau 1 (réglages fixes) puis au niveau 2 (grille imbriquée).
 
 Lancement, depuis la racine du dépôt (après scripts/08_references.py) :
     python scripts/10_modeles.py --modele lda --niveau 1
@@ -57,7 +57,7 @@ from src.modeles import ajouter_annee_avant, catalogue, construire, fabrique_pre
 FAMILLES = {
     "base": ["regression_lineaire", "logistique"],
     "parametriques": ["lda", "lda_retrecissement", "qda", "bayes_naif"],
-    "locaux": ["knn", "parzen", "acp_knn"],
+    "locaux": ["knn", "parzen", "acp_knn", "acp_parzen"],
     "regularises": ["ridge", "lasso", "elasticnet", "acp_logistique"],
     "arbres": ["cart", "bagging", "foret", "adaboost", "gradient_boosting"],
 }
@@ -145,6 +145,7 @@ AXE_COMPLEXITE = {
     "lda_retrecissement": ("shrinkage", "plus simple →"), "qda": ("reg_param", "plus simple →"),
     "bayes_naif": ("var_smoothing", "plus simple →"), "knn": ("n_neighbors", "plus simple →"),
     "parzen": ("largeur", "plus simple →"), "acp_knn": ("n_neighbors", "plus simple →"),
+    "acp_parzen": ("largeur", "plus simple →"),
     "ridge": ("C", "plus complexe →"), "lasso": ("C", "plus complexe →"), "elasticnet": ("C", "plus complexe →"),
     "acp_logistique": ("n_components", "plus complexe →"), "cart": ("ccp_alpha", "plus simple →"),
     "bagging": ("max_samples", "plus complexe →"), "foret": ("min_samples_leaf", "plus simple →"),

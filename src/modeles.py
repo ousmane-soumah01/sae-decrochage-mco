@@ -1,4 +1,4 @@
-"""Modèles : préparations apprises dans chaque pli, catalogue des 18 modèles, niveaux 1 et 2.
+"""Modèles : préparations apprises dans chaque pli, catalogue des 19 modèles, niveaux 1 et 2.
 
 Règles (docs/decisions.md : « Cases vides », « Variables », plan des modèles validé le 20/11/2026) :
   - variables : variables_des_modeles (51 variables, sans les variables de groupe) ; l'activité
@@ -193,7 +193,10 @@ class NoyauParzen(BaseEstimator, ClassifierMixin):
 
 # ------------------------------------------------------------------ catalogue
 def catalogue(graine):
-    """Les 18 modèles : préparation, modèle au niveau 1, grille du niveau 2 (plan du 20/11/2026).
+    """Les 19 modèles : préparation, modèle au niveau 1, grille du niveau 2 (plan du 20/11/2026 ; grille
+    de Parzen élargie et ACP + Parzen ajouté le 05/12/2026, docs/decisions.md).
+
+    Modèle précédé d'une ACP : ("acp", modèle) ou ("acp", modèle, options de l'ACP).
 
     Clés des grilles : noms scikit-learn dans le pipeline (modele__C, acp__n_components...).
     CART : la grille de ccp_alpha vient du chemin de coût-complexité, calculé sur l'entraînement.
@@ -212,9 +215,12 @@ def catalogue(graine):
         "knn": (lisse, KNeighborsClassifier(n_neighbors=101),
                 {"modele__n_neighbors": [1, 3, 5, 11, 21, 51, 101, 201, 401],
                  "modele__weights": ["uniform", "distance"]}),
-        "parzen": (lisse, NoyauParzen(largeur=1.0), {"modele__largeur": [0.25, 0.5, 1.0, 2.0]}),
+        "parzen": (lisse, NoyauParzen(largeur=1.0), {"modele__largeur": [0.5, 1.0, 2.0, 4.0, 8.0]}),
         "acp_knn": (lisse, ("acp", KNeighborsClassifier(n_neighbors=101)),
                     {"acp__n_components": [5, 8, 15], "modele__n_neighbors": [21, 51, 101, 201]}),
+        # Composantes remises à variance 1 (whiten) : une seule largeur a alors le même sens sur chaque axe.
+        "acp_parzen": (lisse, ("acp", NoyauParzen(largeur=0.5), {"whiten": True}),
+                       {"acp__n_components": [5, 8, 15], "modele__largeur": [0.25, 0.5, 1.0, 2.0]}),
         "ridge": (lisse, LogisticRegression(penalty="l2", C=1.0, max_iter=5000),
                   {"modele__C": C, "modele__class_weight": [None, "balanced"]}),
         "lasso": (lisse, LogisticRegression(penalty="l1", C=1.0, solver="liblinear", max_iter=5000),
@@ -250,7 +256,8 @@ def construire(nom, graine):
     etapes = [("preparation", PreparationLisse() if preparation == "lisse"
                else PreparationArbres(**OPTIONS_ARBRES.get(nom, {})))]
     if isinstance(modele, tuple):
-        etapes.append(("acp", PCA(n_components=5, random_state=graine)))
+        options = modele[2] if len(modele) == 3 else {}
+        etapes.append(("acp", PCA(n_components=5, random_state=graine, **options)))
         modele = modele[1]
     etapes.append(("modele", clone(modele)))
     return Pipeline(etapes)
