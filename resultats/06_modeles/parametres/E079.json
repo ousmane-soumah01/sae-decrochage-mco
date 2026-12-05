@@ -1,0 +1,273 @@
+[
+ {
+  "pli": 1,
+  "annee_validee": 2014,
+  "reglages_choisis": "niveau 1 (moins de 3 années d'entraînement)",
+  "platt": "entraînement d'une seule année : score brut"
+ },
+ {
+  "pli": 2,
+  "annee_validee": 2015,
+  "reglages_choisis": "niveau 1 (moins de 3 années d'entraînement)",
+  "platt": {
+   "a": 0.22420329598830244,
+   "b": -1.6907958395809248,
+   "lignes_hors_echantillon": 1473
+  }
+ },
+ {
+  "pli": 3,
+  "annee_validee": 2016,
+  "reglages_choisis": {
+   "modele__estimator__min_samples_leaf": 1,
+   "modele__max_samples": 0.5
+  },
+  "essais_internes": [
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 1,
+     "modele__max_samples": 0.5
+    },
+    "pr_auc_interne": 0.18956076495248442,
+    "pr_auc_entrainement_interne": 0.9936817469119639,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 1,
+     "modele__max_samples": 1.0
+    },
+    "pr_auc_interne": 0.17948003155232548,
+    "pr_auc_entrainement_interne": 1.0,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 20,
+     "modele__max_samples": 0.5
+    },
+    "pr_auc_interne": 0.17652407360695904,
+    "pr_auc_entrainement_interne": 0.3949460180811347,
+    "plis_internes": 2
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 20,
+     "modele__max_samples": 1.0
+    },
+    "pr_auc_interne": 0.16857686783409548,
+    "pr_auc_entrainement_interne": 0.5186463946946116,
+    "plis_internes": 2
+   }
+  ],
+  "platt": {
+   "a": 0.3137147847076093,
+   "b": -1.7367779186753933,
+   "lignes_hors_echantillon": 2932
+  }
+ },
+ {
+  "pli": 4,
+  "annee_validee": 2017,
+  "reglages_choisis": {
+   "modele__estimator__min_samples_leaf": 20,
+   "modele__max_samples": 0.5
+  },
+  "essais_internes": [
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 1,
+     "modele__max_samples": 0.5
+    },
+    "pr_auc_interne": 0.19234339505485823,
+    "pr_auc_entrainement_interne": 0.9933836857877395,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 1,
+     "modele__max_samples": 1.0
+    },
+    "pr_auc_interne": 0.1805090858765467,
+    "pr_auc_entrainement_interne": 1.0,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 20,
+     "modele__max_samples": 0.5
+    },
+    "pr_auc_interne": 0.1982536609418266,
+    "pr_auc_entrainement_interne": 0.39642056652762897,
+    "plis_internes": 3
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 20,
+     "modele__max_samples": 1.0
+    },
+    "pr_auc_interne": 0.1892354422819992,
+    "pr_auc_entrainement_interne": 0.5191466443645716,
+    "plis_internes": 3
+   }
+  ],
+  "platt": {
+   "a": 0.8621702860525944,
+   "b": -0.3945005790598311,
+   "lignes_hors_echantillon": 4386
+  }
+ },
+ {
+  "pli": 5,
+  "annee_validee": 2018,
+  "reglages_choisis": {
+   "modele__estimator__min_samples_leaf": 20,
+   "modele__max_samples": 0.5
+  },
+  "essais_internes": [
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 1,
+     "modele__max_samples": 0.5
+    },
+    "pr_auc_interne": 0.1952521948362344,
+    "pr_auc_entrainement_interne": 0.9944759437541969,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 1,
+     "modele__max_samples": 1.0
+    },
+    "pr_auc_interne": 0.18603902754080992,
+    "pr_auc_entrainement_interne": 1.0,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 20,
+     "modele__max_samples": 0.5
+    },
+    "pr_auc_interne": 0.20083730045831183,
+    "pr_auc_entrainement_interne": 0.39721619975604205,
+    "plis_internes": 4
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 20,
+     "modele__max_samples": 1.0
+    },
+    "pr_auc_interne": 0.19846480428767263,
+    "pr_auc_entrainement_interne": 0.5191463080594843,
+    "plis_internes": 4
+   }
+  ],
+  "platt": {
+   "a": 0.8553788486961384,
+   "b": -0.3926783623835929,
+   "lignes_hors_echantillon": 5835
+  }
+ },
+ {
+  "pli": 6,
+  "annee_validee": 2021,
+  "reglages_choisis": {
+   "modele__estimator__min_samples_leaf": 20,
+   "modele__max_samples": 0.5
+  },
+  "essais_internes": [
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 1,
+     "modele__max_samples": 0.5
+    },
+    "pr_auc_interne": 0.20185821201189702,
+    "pr_auc_entrainement_interne": 0.9952578889113809,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 1,
+     "modele__max_samples": 1.0
+    },
+    "pr_auc_interne": 0.19042989461842255,
+    "pr_auc_entrainement_interne": 1.0,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 20,
+     "modele__max_samples": 0.5
+    },
+    "pr_auc_interne": 0.21183038612149288,
+    "pr_auc_entrainement_interne": 0.3980767061567664,
+    "plis_internes": 5
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 20,
+     "modele__max_samples": 1.0
+    },
+    "pr_auc_interne": 0.2071854192773082,
+    "pr_auc_entrainement_interne": 0.5196754684577084,
+    "plis_internes": 5
+   }
+  ],
+  "platt": {
+   "a": 0.8901215108349663,
+   "b": -0.3212330920416348,
+   "lignes_hors_echantillon": 7273
+  }
+ },
+ {
+  "pli": 7,
+  "annee_validee": 2022,
+  "reglages_choisis": {
+   "modele__estimator__min_samples_leaf": 20,
+   "modele__max_samples": 0.5
+  },
+  "essais_internes": [
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 1,
+     "modele__max_samples": 0.5
+    },
+    "pr_auc_interne": 0.1997598695746683,
+    "pr_auc_entrainement_interne": 0.9958234312870871,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 1,
+     "modele__max_samples": 1.0
+    },
+    "pr_auc_interne": 0.19079882536130957,
+    "pr_auc_entrainement_interne": 1.0,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 20,
+     "modele__max_samples": 0.5
+    },
+    "pr_auc_interne": 0.2090732756850241,
+    "pr_auc_entrainement_interne": 0.3997546748805952,
+    "plis_internes": 6
+   },
+   {
+    "reglages": {
+     "modele__estimator__min_samples_leaf": 20,
+     "modele__max_samples": 1.0
+    },
+    "pr_auc_interne": 0.20392726615063136,
+    "pr_auc_entrainement_interne": 0.5181342251292231,
+    "plis_internes": 6
+   }
+  ],
+  "platt": {
+   "a": 0.8766742726291396,
+   "b": -0.3134960799899418,
+   "lignes_hors_echantillon": 8681
+  }
+ }
+]
