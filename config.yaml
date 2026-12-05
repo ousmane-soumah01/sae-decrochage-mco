@@ -111,3 +111,12 @@ choix_modele:
   remplacees:                            # expérience gardée au journal mais refaite : elle n'est plus candidate
     E014: E022                           # Lasso sans graine -> Lasso reproductible (05/12/2026)
     E015: E023                           # ElasticNet sans graine -> ElasticNet reproductible (05/12/2026)
+    E058: E067                           # logistique + Platt, logit borné par rétrécissement (05/12/2026)
+    E059: E068                           # LDA + Platt, logit borné par rétrécissement (05/12/2026)
+    E060: E069                           # LDA avec rétrécissement + Platt, logit borné par rétrécissement (05/12/2026)
+    E061: E070                           # Ridge + Platt, logit borné par rétrécissement (05/12/2026)
+    E062: E071                           # Lasso + Platt, logit borné par rétrécissement (05/12/2026)
+    E063: E072                           # ElasticNet + Platt, logit borné par rétrécissement (05/12/2026)
+    E064: E073                           # Parzen + Platt, logit borné par rétrécissement (05/12/2026)
+    E065: E074                           # ACP + k voisins + Platt, logit borné par rétrécissement (05/12/2026)
+    E066: E075                           # ACP + Parzen + Platt, logit borné par rétrécissement (05/12/2026)

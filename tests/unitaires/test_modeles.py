@@ -246,6 +246,20 @@ def test_platt_garde_l_ordre_et_recale_la_moyenne():
     assert np.isfinite(lineaire.predict([-0.5, 1.5])).all()
 
 
+def test_platt_logit_borne_pour_les_scores_nuls():
+    # 30 % de scores nuls (comme les k voisins) et des scores de 1e-300 (comme Parzen) : le logit reste
+    # dans [-13,9 ; 13,9], la pente n'est pas écrasée vers 0, et l'ordre des scores > 1e-20 est gardé.
+    r = np.random.default_rng(1)
+    s = np.r_[np.zeros(600), np.full(10, 1e-300), r.uniform(0.01, 0.6, 1390)]
+    y = (r.random(2000) < np.where(s > 0, 0.02 + 0.3 * s, 0.005)).astype(int)
+    c = CalibrationPlatt().fit(s, y)
+    assert np.abs(c._f(s)).max() < 13.9 and c.a_ > 0.3
+    haut = s > 1e-20
+    p = c.predict(s)
+    assert np.array_equal(np.argsort(p[haut], kind="stable"), np.argsort(s[haut], kind="stable"))
+    assert p[s == 0].max() <= p[haut].min()
+
+
 def test_platt_appris_sur_l_entrainement_seul():
     entr = table_synthetique()
     c, n = apprendre_platt("lasso", 42, entr)

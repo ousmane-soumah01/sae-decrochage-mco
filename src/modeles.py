@@ -368,10 +368,17 @@ def parametres_appris(pipeline):
     return {}
 
 
+EPSILON_PLATT = 1e-6
+
+
 class CalibrationPlatt:
-    """Calibration de Platt : p = 1 / (1 + exp(-(a x f(s) + b))), f(s) = logit(s), ou s pour un score
-    qui sort de [0 ; 1] (régression linéaire sur y). Fonction croissante (a > 0 attendu) : l'ordre ne
-    change pas. fit(scores hors échantillon, y) ; predict(scores) -> probabilités."""
+    """Calibration de Platt : p = 1 / (1 + exp(-(a x f(s) + b))), f(s) = logit(s'), avec
+    s' = ε + (1 - 2ε) s (ε = EPSILON_PLATT), ou f(s) = s pour un score qui sort de [0 ; 1] (régression
+    linéaire sur y). Le rétrécissement s -> s' est strictement croissant et borne le logit à ±13,8 :
+    un score nul (k voisins, arbres) ou de 1e-300 (Parzen) ne donne plus un logit de -700 qui écrase
+    la pente a. Seuls les scores sous ~1e-22 deviennent égaux (arrondi des réels en machine).
+    Fonction croissante (a > 0 attendu) : l'ordre ne change pas. fit(scores hors échantillon, y) ;
+    predict(scores) -> probabilités."""
 
     def __init__(self, logit=True):
         self.logit = logit
@@ -379,8 +386,7 @@ class CalibrationPlatt:
     def _f(self, scores):
         s = np.asarray(scores, dtype=float)
         if self.logit:
-            # bornes : les plus petites valeurs représentables, pour qu'aucun score ne soit mis à égalité
-            s = np.clip(s, np.finfo(float).tiny, np.nextafter(1.0, 0.0))
+            s = EPSILON_PLATT + (1 - 2 * EPSILON_PLATT) * np.clip(s, 0.0, 1.0)
             s = np.log(s) - np.log1p(-s)
         return s.reshape(-1, 1)
 
