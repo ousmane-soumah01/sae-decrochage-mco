@@ -537,6 +537,34 @@ Code prévu : `scripts/12_test.py` (et les fonctions qu'il appelle dans `src/`) 
 - **Après le test, pour information : les passages covid** (t = 2019 et 2020, laissés de côté depuis le découpage). E069 y est appliqué tel quel, avec les mêmes mesures, la même calibration et les mêmes courbes PR et ROC ; c'est un test de résistance à des années hors norme, ni le test ni un critère de choix.
 - **Ordre** : cette règle ; puis le code et ses tests sur données fictives (refus de se relancer, bootstrap par établissement, sous-groupes, précision parmi les k) ; puis le lancement unique ; puis les résultats et le bilan ; chaque étape est montrée avant son commit.
 
+**Variantes promises au test (complément du bloc D)** *(05/12/2026, avant le lancement ; le test n'a pas été lancé)*
+Pourquoi : l'audit du 05/12/2026 a relevé que plusieurs blocs de ce fichier annoncent des résultats au test que la règle du bloc D ne reprenait pas : scores avec et sans les restructurations probables (section Cible), métriques avec les lignes hors champ (Périmètre), résultats par classe de y = 1 et avec et sans les passages 2024 → 2025 dont la suite ne peut pas être confirmée (Classes de y = 1), et les variantes « gardées pour l'analyse de robustesse » (activité, seuil, référence, seuil de décrochage, restructurations, reprise, fermeture en cours d'année). Le test ne tourne qu'une fois : elles sont fixées et codées maintenant (`src/variantes.py`, options de `src/cible.py`, section D3 de `scripts/12_test.py`).
+- **Principe : on change la cible, jamais le modèle.** E069, la règle naïve et le hasard, appris sur l'entraînement de la règle retenue, sont appliqués tels quels ; rien n'est réappris pour une variante. Les variables explicatives restent celles de la règle retenue (activité à p = 0,5, variables du passé au seuil de 1 000) : une variante ne change que les lignes évaluées du test et leur y. Elle répond à la question « le modèle repère-t-il encore les établissements à risque si l'on définit le décrochage autrement ? », pas « quel modèle aurait-on choisi avec une autre cible ? ».
+- **Les 15 définitions**, chacune ne change qu'une règle par rapport à la règle retenue :
+
+| Variante | Ce qui change |
+|---|---|
+| règle retenue | rien (contrôle : redonne exactement le résultat du test) |
+| restructurations gardées | les restructurations probables restent dans les lignes évaluées, avec y = 1 |
+| hors champ gardé | les sites sans lit ni place MCO en t restent évalués (`perimetre.capacite_mco_requise: false`) |
+| sans suite non confirmable | retire les sorties du dernier passage (t + 1 = 2025) dont le site est encore dans la table ID en 2025 |
+| fermeture laissée en décrochage | `cible.fermeture_en_cours_est_une_sortie: false` (y inchangé, seules les populations décrochages / sorties changent) |
+| p = 1/3, p = 1 | poids de la partielle et des séjours de 0 jour dans l'activité de la cible |
+| seuil 365 | seuil des petits établissements de la cible : 365 journées-équivalentes (le modèle n'a jamais vu de site sous 1 000) |
+| référence médiane | médiane des évolutions des établissements actifs en t + 1, au lieu de l'évolution pondérée |
+| −10 points | décrochage sous la référence − 10 points |
+| Tukey | décrochage sous la borne de Tukey de l'année (Q1 − 1,5 × écart interquartile des écarts, actifs en t + 1), calcul de la pré-analyse (question 4) |
+| compensation 80 % | `cible.compensation_min: 0.8` |
+| sans les fusions | restructuration = compensation ou reprise des capacités, sans la citation dans une fusion ou une scission |
+| ancienne règle | restructuration = le groupe ne décroche pas (groupe actif en t + 1, écart du groupe ≥ −15 points, au moins 2 sites ou site inactif en t + 1 : calcul de la pré-analyse, question 5, 429 cas) ou reprise des capacités |
+| sans la reprise | `cible.reprise.active: false` |
+
+  Deux lectures, validées le 05/12/2026 : « sans les fusions » et « ancienne règle » gardent la reprise des capacités, règle ajoutée après elles et qui a sa propre variante (« sans la reprise ») ; chaque variante ne change ainsi qu'une seule règle.
+- **Mesures par variante** : PR-AUC, ROC-AUC, Brier, par année, moyenne des deux années et années regroupées, trois populations, pour E069, la règle naïve et le hasard (`resultats/06_test/tableaux/variantes_test.csv`, figure `variantes_test.png`). Pas de bootstrap : ce sont des informations, pas le résultat.
+- **Par classe de y = 1** (règle retenue) : décrochage, fermeture (absent de la SAE après la dernière année MCO), arrêt du MCO (activité SMR sur le site ensuite), fermeture ou arrêt du MCO (encore dans la table ID, sans SMR) ; chaque classe contre les stables, années regroupées : PR-AUC, ROC-AUC, et part de ses cas parmi les 10 % les plus à risque de leur année, pour E069 et la règle naïve (`scores_par_classe_test.csv`, figure `classes_test.png`). Classes calculées avec toutes les règles actuelles (fermeture en cours d'année comprise) : les comptes peuvent différer de ceux de la pré-analyse (126, 10, 3 et 4), faits avant cette règle. Moins de 10 cas : « trop peu de cas », non commenté.
+- **Lecture, fixée maintenant.** La règle retenue reste le résultat du projet ; aucune variante ne le remplace, même si E069 y fait mieux. Une PR-AUC dépend de la part de y = 1, qui change d'une variante à l'autre : on compare E069 à la règle naïve et au hasard **dans** chaque variante, jamais les PR-AUC de deux variantes entre elles. On ne relève que deux choses : une variante où E069 ne bat plus la règle naïve, et l'écart entre « avec » et « sans » les restructurations (ce que coûte, en usage réel, de ne pas savoir les reconnaître en t).
+- **Contrôles.** Avant d'écrire `test_fait.json`, le script reconstruit la variante « règle retenue » à partir du panel et des tables de la SAE et s'arrête si elle ne redonne pas exactement la table de modélisation. Après, il vérifie que la PR-AUC d'E069 de cette variante est celle du résultat, et l'écrit dans `test_fait.json`. Vérifié sur les vraies données sans lire le test : la reconstruction est identique à la table ; à l'entraînement, « sans la reprise » ajoute 8 lignes y = 1 et « hors champ gardé » 32 lignes (29 y = 1), comme dans les sections Cible et Périmètre. Les options de `src/cible.py` gardent par défaut la règle retenue (tests de la cible inchangés). Répétition complète du script sur un faux découpage (panel arrêté en 2022, faux test 2017-2018, aucune ligne de 2023 ou 2024 chargée) : environ 100 s, second lancement refusé ; ses chiffres n'ont pas de sens (le faux test a servi à l'apprentissage) et ne sont pas rapportés.
+
 ## Définitions en phrases simples
 
 - **FINESS** : le numéro d'identification de chaque établissement de santé en France (9 caractères). Un **site** (FINESS géographique, `fi`) est un lieu précis où l'on soigne ; une **entité juridique** (FINESS juridique, `fi_ej`) est la structure qui le possède et le gère, et peut avoir plusieurs sites.
