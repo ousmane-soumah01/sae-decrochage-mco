@@ -5,3 +5,6 @@ E005,lda,parametriques,1,lda · niveau 1 · réglages par défaut,d100210,False,
 E006,lda_retrecissement,parametriques,1,"lda_retrecissement · niveau 1 · {""modele__shrinkage"": ""auto""}",d100210,False,5,0.2528,0.1879,0.0649,0.0537,0.1314,0.0386,0.0483,5,True,0.7635,0.0515,True,1,0.0054,0.0141,3.0,True,False
 E007,qda,parametriques,1,"qda · niveau 1 · {""modele__reg_param"": 0.1}",d100210,False,5,0.2043,0.1404,0.0639,0.0537,0.1314,0.0142,0.0058,2,False,0.7464,0.1682,False,3,,,,False,False
 E008,bayes_naif,parametriques,1,"bayes_naif · niveau 1 · {""modele__var_smoothing"": 1e-09}",d100210,False,5,0.1201,0.1105,0.0096,0.0537,0.1314,0.0171,-0.0304,1,False,0.738,0.5305,False,3,,,,False,False
+E009,knn,locaux,1,"knn · niveau 1 · {""modele__n_neighbors"": 101, ""modele__weights"": ""uniform""}",8f03275,False,5,0.1784,0.1394,0.039,0.0537,0.1314,0.0255,0.0119,3,False,0.7437,0.0488,False,3,,,,False,False
+E010,parzen,locaux,1,"parzen · niveau 1 · {""modele__largeur"": 1.0}",8f03275,False,5,0.8335,0.1619,0.6716,0.0537,0.1314,0.0328,0.0265,4,True,0.7211,0.0542,True,3,0.0314,0.006,0.0,False,False
+E011,acp_knn,locaux,1,"acp_knn · niveau 1 · {""acp__n_components"": 5, ""modele__n_neighbors"": 101}",8f03275,False,5,0.1995,0.1439,0.0556,0.0537,0.1314,0.0184,0.0204,4,True,0.7475,0.0486,True,3,0.0495,0.0151,0.0,False,False
