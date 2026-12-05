@@ -94,3 +94,17 @@ decoupage:
                                          # 3 années d'entraînement (5 plis)
   plis_gagnes_min: 4                     # et n'est retenu que s'il bat la règle naïve (E002) sur la
                                          # moyenne de tous les plis et sur au moins 4 de ces 5 plis
+
+# -----------------------------------------------------------------------------
+# Choix du modèle final (docs/decisions.md), sur la validation seulement, avant le test
+#   candidat : bat la règle naïve (decoupage.plis_gagnes_min) avec un code commité ;
+#   très proche du meilleur : écart moyen pli par pli <= ecart_types_proche x erreur type ;
+#   modèle final : le plus simple des très proches, puis le meilleur Brier.
+# -----------------------------------------------------------------------------
+choix_modele:
+  ecart_types_proche: 1                  # règle d'un écart-type (erreur type des écarts sur les 5 plis)
+  simplicite:                            # du plus simple au plus complexe ; chaque modèle une seule fois
+    - [regression_lineaire, logistique, lda, lda_retrecissement, ridge, lasso, elasticnet]   # coefficients lisibles
+    - [cart]                                                                                  # un seul arbre
+    - [bayes_naif, qda, knn, parzen, acp_knn, acp_logistique]                                # densités, voisins, ACP
+    - [bagging, foret, adaboost, gradient_boosting]                                          # ensembles

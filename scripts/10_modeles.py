@@ -18,7 +18,11 @@ Pour chaque modèle (validation croisée par année, entraînement seulement, te
     la grille, dans le dernier pli (le plus grand entraînement), avec le réglage retenu.
 Produit, dans resultats/06_modeles/ (ou --sortie) :
   - journal_experiences.csv, scores_par_pli.csv, parametres/<id>.json ;
-  - tableaux/diagnostic_modeles.csv : une ligne par expérience, relu dans le journal ;
+  - tableaux/diagnostic_modeles.csv : une ligne par expérience, relu dans le journal : libellé (modèle,
+    famille, niveau, réglages), entraînement, validation, écart, écart-type d'un pli à l'autre, plis
+    gagnés contre la règle naïve, candidat (bat la règle naïve avec un code commité), très proche du
+    meilleur, modèle final (choix_modele dans config.yaml : règle d'un écart-type, puis le plus simple,
+    puis le meilleur Brier) ; seuls les candidats seront réappris, sauvegardés et passés au test ;
   - figures/apprentissage_<id>.png, figures/complexite_<id>.png.
 """
 
@@ -47,7 +51,7 @@ import pandas as pd  # noqa: E402
 from src.config import charger_config, chemin_donnees, racine_projet  # noqa: E402
 from src.decoupage import plis_par_annee  # noqa: E402
 from src.evaluation import (FICHIER_JOURNAL, FICHIER_SCORES, ajouter_au_journal, bat_la_regle_naive,  # noqa: E402
-                            empreinte, evaluer_par_pli, resumer, version_du_code)
+                            choisir_modele_final, empreinte, evaluer_par_pli, resumer, version_du_code)
 from src.modeles import ajouter_annee_avant, catalogue, construire, fabrique_predire  # noqa: E402
 
 FAMILLES = {
@@ -102,7 +106,10 @@ def diagnostic(id_, scores, references, annees_min, plis_gagnes_min):
         r = references[(references["id"] == ref) & (references["population"] == "toutes")]
         ligne[f"pr_auc_validation_{ref}"] = r.loc[r["annees_entrainement"] >= annees_min, "pr_auc"].mean()
     naive = references[references["id"] == "E002"]
-    ligne.update(bat_la_regle_naive(s, naive, annees_min, plis_gagnes_min))
+    bat = bat_la_regle_naive(s, naive, annees_min, plis_gagnes_min)
+    ligne.update({"ecart_type_plis": val.loc[comptes, "pr_auc"].std(ddof=1),
+                  "ecart_moyen_regle_naive_7_plis": bat["ecart_moyen_tous_plis"],
+                  "plis_gagnes_contre_regle_naive": bat["plis_gagnes"], "bat_regle_naive": bat["retenu"]})
     ligne["roc_auc_validation"] = val.loc[comptes, "roc_auc"].mean()
     ligne["brier_validation"] = val.loc[comptes, "brier"].mean()
     return ligne
@@ -264,20 +271,34 @@ def main():
         print(f"{id_} {nom} (niveau {args.niveau}, {duree:.0f} s) : PR-AUC entraînement "
               f"{diag['pr_auc_entrainement']:.3f}, validation {diag['pr_auc_validation']:.3f} "
               f"(écart {diag['ecart_entrainement_validation']:.3f}) ; règle naïve {diag['pr_auc_validation_E002']:.3f}"
-              f" ; plis gagnés {diag['plis_gagnes']}/{diag['plis_comptes']} ; retenu : {diag['retenu']}")
+              f" ; plis gagnés {diag['plis_gagnes_contre_regle_naive']}/{diag['plis_comptes']} ;"
+              f" bat la règle naïve : {diag['bat_regle_naive']}")
 
-    # Tableau du diagnostic, relu dans le journal : une ligne par expérience de modèle
+    # Tableau de tous les modèles, relu dans le journal, et choix du modèle final (validation seulement)
     journal, tous_scores = lire(FICHIER_JOURNAL), lire(FICHIER_SCORES)
     modeles = journal[~journal["id"].isin(["E001", "E002"])]
     if len(modeles):
-        lignes = [{**diagnostic(i, tous_scores, references, d["annees_min_choix_modele"], d["plis_gagnes_min"]),
-                   "modele": m, "niveau": json.loads(r).get("niveau"), "code_modifie_non_commite": c}
-                  for i, m, r, c in zip(modeles["id"], modeles["modele"], modeles["reglages"],
-                                        modeles["code_modifie_non_commite"])]
-        tableau = pd.DataFrame(lignes)
-        colonnes = ["id", "modele", "niveau"] + [c for c in tableau.columns if c not in ("id", "modele", "niveau")]
-        tableau[colonnes].round(4).to_csv(tableaux / "diagnostic_modeles.csv", index=False)
-        print(f"\nDiagnostic : {tableaux / 'diagnostic_modeles.csv'} ; figures : {figures}")
+        famille = {m: f for f, ms in FAMILLES.items() for m in ms}
+        lignes = []
+        for _, x in modeles.iterrows():
+            reglages = json.loads(x["reglages"])
+            niveau = reglages.pop("niveau")
+            if niveau == 2:
+                choisis = json.loads((dossier / "parametres" / f"{x['id']}.json").read_text(encoding="utf-8"))
+                reglages = {"choisis dans le dernier pli": choisis[-1].get("reglages_choisis")}
+            modifie = str(x["code_modifie_non_commite"]) == "True"
+            diag = diagnostic(x["id"], tous_scores, references, d["annees_min_choix_modele"], d["plis_gagnes_min"])
+            lignes.append({"id": x["id"], "modele": x["modele"], "famille": famille.get(x["modele"]), "niveau": niveau,
+                           "libelle": f"{x['modele']} · niveau {niveau} · {json.dumps(reglages, ensure_ascii=False) if reglages else 'réglages par défaut'}",
+                           "commit": x["commit"], "code_modifie_non_commite": modifie, **diag,
+                           "candidat": bool(diag["bat_regle_naive"] and not modifie)})
+        tableau, final = choisir_modele_final(pd.DataFrame(lignes), tous_scores, d["annees_min_choix_modele"],
+                                              config["choix_modele"]["ecart_types_proche"],
+                                              config["choix_modele"]["simplicite"])
+        tableau.round(4).to_csv(tableaux / "diagnostic_modeles.csv", index=False)
+        print(f"\nTableau de tous les modèles : {tableaux / 'diagnostic_modeles.csv'} ; figures : {figures}")
+        print(f"Candidats (battent la règle naïve, code commité) : {int(tableau['candidat'].sum())} sur {len(tableau)}"
+              f" ; modèle final provisoire : {final or 'aucun'} (le choix se fige quand tous les modèles sont faits)")
 
 
 if __name__ == "__main__":

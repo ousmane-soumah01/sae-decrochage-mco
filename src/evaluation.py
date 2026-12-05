@@ -124,6 +124,64 @@ def bat_la_regle_naive(scores_modele, scores_regle, annees_min, plis_gagnes_min,
             "retenu": bool(ecart.mean() > 0 and gagnes >= plis_gagnes_min)}
 
 
+def tres_proche(scores_meilleur, scores_candidat, annees_min, ecart_types=1.0, metrique="pr_auc"):
+    """Le candidat est-il indiscernable du meilleur ? Règle d'un écart-type, pli par pli.
+
+    Sur les plis d'au moins annees_min années (population « toutes ») : écarts d = meilleur - candidat,
+    écart moyen, erreur type = écart-type(d) / racine(nombre de plis). Très proche si l'écart moyen
+    <= ecart_types x erreur type : des écarts qui changent de signe d'un pli à l'autre donnent une
+    grande erreur type (on ne peut pas les départager) ; un meilleur qui gagne à chaque pli, une petite.
+    Les plis se recouvrent (entraînements emboîtés) : les écarts ne sont pas indépendants, l'erreur
+    type est approchée. Renvoie un dict : ecart_moyen, erreur_type, plis_gagnes_contre_meilleur, tres_proche.
+    """
+    def plis(s):
+        s = s[(s["population"] == "toutes") & (s["annees_entrainement"] >= annees_min)]
+        return s.set_index("pli")[metrique]
+    m, c = plis(scores_meilleur), plis(scores_candidat)
+    if list(m.index) != list(c.index):
+        raise ValueError("Le meilleur et le candidat ne sont pas évalués sur les mêmes plis.")
+    d = m - c
+    erreur_type = float(d.std(ddof=1) / np.sqrt(len(d))) if len(d) > 1 else 0.0
+    return {"ecart_moyen": float(d.mean()), "erreur_type": erreur_type,
+            "plis_gagnes_contre_meilleur": int((d < 0).sum()),
+            "tres_proche": bool(d.mean() <= ecart_types * erreur_type + 1e-12)}
+
+
+def choisir_modele_final(tableau, scores, annees_min, ecart_types, simplicite):
+    """Modèle final, choisi sur la validation seulement (avant le test).
+
+    tableau : une ligne par expérience (id, modele, candidat, pr_auc_validation, brier_validation) ;
+    scores : scores pli par pli de ces expériences (colonne id) ; simplicite : listes de modèles,
+    du plus simple au plus complexe. Parmi les candidats : le meilleur (PR-AUC moyenne de validation),
+    ceux qui en sont très proches (tres_proche), puis le plus simple d'entre eux, puis le meilleur Brier.
+    Renvoie (tableau complété : rang_simplicite, ecart_au_meilleur, erreur_type, plis_gagnes_contre_meilleur,
+    tres_proche_du_meilleur, final ; id du modèle final, ou None s'il n'y a aucun candidat).
+    """
+    rang = {m: i + 1 for i, r in enumerate(simplicite) for m in r}
+    t = tableau.copy()
+    t["rang_simplicite"] = t["modele"].map(rang)
+    for c in ("ecart_au_meilleur", "erreur_type", "plis_gagnes_contre_meilleur"):
+        t[c] = np.nan
+    t["tres_proche_du_meilleur"] = False
+    t["final"] = False
+    candidats = t[t["candidat"].astype(bool)]
+    if not len(candidats):
+        return t, None
+    meilleur = candidats.loc[candidats["pr_auc_validation"].idxmax(), "id"]
+    s_meilleur = scores[scores["id"] == meilleur]
+    for i in candidats.index:
+        r = tres_proche(s_meilleur, scores[scores["id"] == t.at[i, "id"]], annees_min, ecart_types)
+        t.at[i, "ecart_au_meilleur"] = r["ecart_moyen"]
+        t.at[i, "erreur_type"] = r["erreur_type"]
+        t.at[i, "plis_gagnes_contre_meilleur"] = r["plis_gagnes_contre_meilleur"]
+        t.at[i, "tres_proche_du_meilleur"] = r["tres_proche"]
+    proches = t[t["tres_proche_du_meilleur"]]
+    final = proches.sort_values(["rang_simplicite", "brier_validation", "pr_auc_validation"],
+                                ascending=[True, True, False])["id"].iloc[0]
+    t["final"] = t["id"] == final
+    return t, final
+
+
 def empreinte(chemin):
     """Empreinte md5 d'un fichier : même empreinte, mêmes données."""
     return hashlib.md5(chemin.read_bytes()).hexdigest()

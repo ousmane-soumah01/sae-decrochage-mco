@@ -6,7 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.evaluation import ajouter_au_journal, bat_la_regle_naive, evaluer_par_pli, resumer, scores
+from src.evaluation import (ajouter_au_journal, bat_la_regle_naive, choisir_modele_final, evaluer_par_pli, resumer,
+                            scores, tres_proche)
 
 pytestmark = pytest.mark.unitaire
 
@@ -140,3 +141,42 @@ def test_scores_d_entrainement_avec_un_seul_apprentissage():
     assert e["lignes"].tolist() == [4, 8] and e["roc_auc"].tolist() == [1.0, 1.0]
     assert set(s["population"]) == {"toutes", "decrochages", "sorties", "toutes_entrainement"}
     assert len(s[s["population"] == "toutes"]) == 2
+
+
+def plis_choix(id_, valeurs):
+    """Scores de 5 plis comptés (3 à 7 années d'entraînement), population « toutes »."""
+    return pd.DataFrame({"id": id_, "pli": range(3, 8), "annees_entrainement": range(3, 8),
+                         "population": "toutes", "pr_auc": valeurs})
+
+
+def test_tres_proche_quand_les_plis_changent_de_vainqueur():
+    # Écarts 0,10 ; -0,10 ; 0,10 ; -0,10 ; 0,05 : moyenne 0,01 ; écart-type 0,1025 ; erreur type 0,0458.
+    r = tres_proche(plis_choix("A", [0.20, 0.10, 0.20, 0.10, 0.20]), plis_choix("B", [0.10, 0.20, 0.10, 0.20, 0.15]), 3)
+    assert r["ecart_moyen"] == pytest.approx(0.01) and r["erreur_type"] == pytest.approx(0.0458, abs=1e-4)
+    assert r["tres_proche"] and r["plis_gagnes_contre_meilleur"] == 2
+
+
+def test_pas_proche_quand_le_meilleur_gagne_a_chaque_pli():
+    # Même écart moyen 0,01, mais à chaque pli : erreur type 0, le meilleur est vraiment meilleur.
+    r = tres_proche(plis_choix("A", [0.20, 0.15, 0.18, 0.16, 0.21]), plis_choix("B", [0.19, 0.14, 0.17, 0.15, 0.20]), 3)
+    assert r["ecart_moyen"] == pytest.approx(0.01) and r["erreur_type"] == pytest.approx(0, abs=1e-12)
+    assert not r["tres_proche"]
+
+
+def test_le_modele_final_est_le_plus_simple_des_tres_proches():
+    # A (forêt) est le meilleur ; B (logistique) en est très proche et plus simple ; C (cart) gagne moins
+    # partout ; D (lda) n'est pas candidat : ignoré, même s'il était meilleur.
+    scores = pd.concat([plis_choix("A", [0.20, 0.10, 0.20, 0.10, 0.20]), plis_choix("B", [0.10, 0.20, 0.10, 0.20, 0.15]),
+                        plis_choix("C", [0.15, 0.05, 0.15, 0.05, 0.15]), plis_choix("D", [0.9] * 5)])
+    tableau = pd.DataFrame({"id": list("ABCD"), "modele": ["foret", "logistique", "cart", "lda"],
+                            "candidat": [True, True, True, False], "pr_auc_validation": [0.16, 0.15, 0.11, 0.9],
+                            "brier_validation": [0.05, 0.05, 0.05, 0.01]})
+    t, final = choisir_modele_final(tableau, scores, 3, 1, [["logistique", "lda"], ["cart"], ["foret"]])
+    assert final == "B"
+    assert t.set_index("id")["tres_proche_du_meilleur"].to_dict() == {"A": True, "B": True, "C": False, "D": False}
+
+
+def test_aucun_candidat_aucun_modele_final():
+    tableau = pd.DataFrame({"id": ["A"], "modele": ["foret"], "candidat": [False], "pr_auc_validation": [0.2],
+                            "brier_validation": [0.05]})
+    assert choisir_modele_final(tableau, plis_choix("A", [0.2] * 5), 3, 1, [["foret"]])[1] is None

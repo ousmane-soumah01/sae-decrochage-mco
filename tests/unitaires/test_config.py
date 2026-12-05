@@ -46,6 +46,7 @@ CONFIG_MINIMALE = {
                           "tolerance_relative": 0.1, "candidats_max": 6, "part_activite_min": 0.5}},
     "decoupage": {"passages_exclus": [2019, 2020], "annees_test": [2023, 2024], "annees_min_entrainement": 1,
                   "annees_min_choix_modele": 3, "plis_gagnes_min": 4},
+    "choix_modele": {"ecart_types_proche": 1, "simplicite": [["logistique", "lda"], ["cart"], ["foret"]]},
 }
 
 
@@ -223,3 +224,15 @@ def test_verifier_config_refuse_zero_annee_d_entrainement(config):
     config["decoupage"]["annees_min_entrainement"] = 0
     with pytest.raises(ValueError, match="annees_min_entrainement"):
         verifier_config(config)
+
+
+def test_verifier_config_refuse_un_modele_a_deux_rangs_de_simplicite(config):
+    config["choix_modele"]["simplicite"] = [["logistique", "cart"], ["cart"]]
+    with pytest.raises(ValueError, match="plusieurs fois"):
+        verifier_config(config)
+
+
+def test_le_vrai_config_range_chacun_des_18_modeles_une_fois():
+    from src.modeles import catalogue
+    rangs = charger_config()["choix_modele"]["simplicite"]
+    assert sorted(m for r in rangs for m in r) == sorted(catalogue(42))
