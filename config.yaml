@@ -108,3 +108,6 @@ choix_modele:
     - [cart]                                                                                  # un seul arbre
     - [bayes_naif, qda, knn, parzen, acp_knn, acp_parzen, acp_logistique]                    # densités, voisins, ACP
     - [bagging, foret, adaboost, gradient_boosting]                                          # ensembles
+  remplacees:                            # expérience gardée au journal mais refaite : elle n'est plus candidate
+    E014: E022                           # Lasso sans graine -> Lasso reproductible (05/12/2026)
+    E015: E023                           # ElasticNet sans graine -> ElasticNet reproductible (05/12/2026)

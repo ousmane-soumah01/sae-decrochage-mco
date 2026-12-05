@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.evaluation import (ajouter_au_journal, bat_la_regle_naive, choisir_modele_final, evaluer_par_pli, resumer,
+from src.evaluation import (ajouter_au_journal, appliquer_remplacements, bat_la_regle_naive, choisir_modele_final, evaluer_par_pli, resumer,
                             scores, tres_proche)
 
 pytestmark = pytest.mark.unitaire
@@ -180,3 +180,12 @@ def test_aucun_candidat_aucun_modele_final():
     tableau = pd.DataFrame({"id": ["A"], "modele": ["foret"], "candidat": [False], "pr_auc_validation": [0.2],
                             "brier_validation": [0.05]})
     assert choisir_modele_final(tableau, plis_choix("A", [0.2] * 5), 3, 1, [["foret"]])[1] is None
+
+
+def test_une_experience_refaite_n_est_plus_candidate():
+    tableau = pd.DataFrame({"id": ["E1", "E2", "E3"], "modele": ["lasso", "lasso", "ridge"], "candidat": True})
+    t = appliquer_remplacements(tableau, {"E1": "E2"})
+    assert t["candidat"].tolist() == [False, True, True] and t.loc[0, "remplacee_par"] == "E2"
+    assert appliquer_remplacements(tableau.iloc[:1], {"E1": "E2"})["candidat"].tolist() == [True]   # E2 pas encore faite
+    with pytest.raises(ValueError, match="ne peut pas"):
+        appliquer_remplacements(tableau, {"E1": "E3"})

@@ -28,7 +28,7 @@ CLES_OBLIGATOIRES = {
               "compensation_min", "reprise", "retirer_restructurations"],
     "decoupage": ["passages_exclus", "annees_test", "annees_min_entrainement", "annees_min_choix_modele",
                   "plis_gagnes_min"],
-    "choix_modele": ["ecart_types_proche", "simplicite"],
+    "choix_modele": ["ecart_types_proche", "simplicite", "remplacees"],
 }
 
 # Clés de cible.reprise (reprise des capacités par un autre site).
@@ -132,6 +132,11 @@ def verifier_config(config):
     doublons = sorted({m for m in tous if tous.count(m) > 1})
     if doublons:
         raise ValueError(f"choix_modele.simplicite : modèles présents plusieurs fois : {doublons}.")
+    remplacees = choix["remplacees"] or {}
+    if not isinstance(remplacees, dict):
+        raise ValueError("choix_modele.remplacees : un dictionnaire « expérience remplacée: expérience qui compte ».")
+    if set(remplacees) & set(remplacees.values()):
+        raise ValueError("choix_modele.remplacees : une expérience qui compte ne peut pas être elle-même remplacée.")
 
 
 def charger_config(chemin=None):

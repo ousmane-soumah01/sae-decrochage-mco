@@ -147,6 +147,23 @@ def tres_proche(scores_meilleur, scores_candidat, annees_min, ecart_types=1.0, m
             "tres_proche": bool(d.mean() <= ecart_types * erreur_type + 1e-12)}
 
 
+def appliquer_remplacements(tableau, remplacees):
+    """Expériences refaites (choix_modele.remplacees) : gardées au tableau, mais plus candidates.
+
+    tableau : colonnes id, modele, candidat ; remplacees : {id remplacé: id qui compte}. Ajoute la
+    colonne remplacee_par. Erreur si un remplacement change de modèle ; un remplacement dont une des
+    deux expériences n'est pas (encore) dans le tableau est ignoré.
+    """
+    t = tableau.copy()
+    t["remplacee_par"] = t["id"].map(remplacees or {})
+    modele = t.set_index("id")["modele"]
+    for ancien, nouveau in (remplacees or {}).items():
+        if ancien in modele.index and nouveau in modele.index and modele[ancien] != modele[nouveau]:
+            raise ValueError(f"{ancien} ({modele[ancien]}) ne peut pas être remplacée par {nouveau} ({modele[nouveau]}).")
+    t.loc[t["remplacee_par"].isin(modele.index), "candidat"] = False
+    return t
+
+
 def choisir_modele_final(tableau, scores, annees_min, ecart_types, simplicite):
     """Modèle final, choisi sur la validation seulement (avant le test).
 

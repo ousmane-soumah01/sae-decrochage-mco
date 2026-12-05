@@ -20,7 +20,8 @@ Produit, dans resultats/06_modeles/ (ou --sortie) :
   - journal_experiences.csv, scores_par_pli.csv, parametres/<id>.json ;
   - tableaux/diagnostic_modeles.csv : une ligne par expérience, relu dans le journal : libellé (modèle,
     famille, niveau, réglages), entraînement, validation, écart, écart-type d'un pli à l'autre, plis
-    gagnés contre la règle naïve, candidat (bat la règle naïve avec un code commité), très proche du
+    gagnés contre la règle naïve, candidat (bat la règle naïve avec un code commité, et n'a pas été refaite :
+    remplacee_par, choix_modele.remplacees), très proche du
     meilleur, modèle final (choix_modele dans config.yaml : règle d'un écart-type, puis le plus simple,
     puis le meilleur Brier) ; seuls les candidats seront réappris, sauvegardés et passés au test ;
   - figures/apprentissage_<id>.png, figures/complexite_<id>.png.
@@ -51,7 +52,7 @@ import pandas as pd  # noqa: E402
 from src.config import charger_config, chemin_donnees, racine_projet  # noqa: E402
 from src.decoupage import plis_par_annee  # noqa: E402
 from src.evaluation import (FICHIER_JOURNAL, FICHIER_SCORES, ajouter_au_journal, bat_la_regle_naive,  # noqa: E402
-                            choisir_modele_final, empreinte, evaluer_par_pli, resumer, version_du_code)
+                            appliquer_remplacements, choisir_modele_final, empreinte, evaluer_par_pli, resumer, version_du_code)
 from src.modeles import ajouter_annee_avant, catalogue, construire, fabrique_predire  # noqa: E402
 
 FAMILLES = {
@@ -293,7 +294,8 @@ def main():
                            "libelle": f"{x['modele']} · niveau {niveau} · {json.dumps(reglages, ensure_ascii=False) if reglages else 'réglages par défaut'}",
                            "commit": x["commit"], "code_modifie_non_commite": modifie, **diag,
                            "candidat": bool(diag["bat_regle_naive"] and not modifie)})
-        tableau, final = choisir_modele_final(pd.DataFrame(lignes), tous_scores, d["annees_min_choix_modele"],
+        tableau = appliquer_remplacements(pd.DataFrame(lignes), config["choix_modele"]["remplacees"])
+        tableau, final = choisir_modele_final(tableau, tous_scores, d["annees_min_choix_modele"],
                                               config["choix_modele"]["ecart_types_proche"],
                                               config["choix_modele"]["simplicite"])
         tableau.round(4).to_csv(tableaux / "diagnostic_modeles.csv", index=False)
