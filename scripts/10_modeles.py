@@ -5,10 +5,12 @@ Lancement, depuis la racine du dépôt (après scripts/08_references.py) :
     python scripts/10_modeles.py --famille parametriques --niveau 2
     python scripts/10_modeles.py --modele tous --niveau 1
     python scripts/10_modeles.py --modele lasso --niveau 1 --passe
+    python scripts/10_modeles.py --tableau          (refaire le tableau sans lancer de modèle)
 Modèles, préparations et grilles : src/modeles.py (plan validé le 20/11/2026).
 Sans --passe, les 4 variables du passé (src.variables.VARIABLES_DU_PASSE) sont retirées avant
 d'apprendre : le modèle voit les mêmes variables qu'avant leur ajout à la table. Avec --passe, il les
-utilise ; « passe » est noté dans les réglages du journal et dans le libellé du tableau.
+utilise ; « passe » est noté dans les réglages du journal et dans le libellé du tableau. Le passé n'est
+gardé pour un modèle que s'il bat le même modèle sans lui (src.evaluation.appliquer_regle_du_passe).
 
 Pour chaque modèle (validation croisée par année, entraînement seulement, test jamais lu) :
   - une expérience dans le journal (E003, E004…) : scores de validation et d'entraînement pli par
@@ -56,7 +58,8 @@ import pandas as pd  # noqa: E402
 from src.config import charger_config, chemin_donnees, racine_projet  # noqa: E402
 from src.decoupage import plis_par_annee  # noqa: E402
 from src.evaluation import (FICHIER_JOURNAL, FICHIER_SCORES, ajouter_au_journal, bat_la_regle_naive,  # noqa: E402
-                            appliquer_remplacements, choisir_modele_final, empreinte, evaluer_par_pli, resumer, version_du_code)
+                            appliquer_regle_du_passe, appliquer_remplacements, choisir_modele_final, empreinte,
+                            evaluer_par_pli, resumer, version_du_code)
 from src.modeles import ajouter_annee_avant, catalogue, construire, fabrique_predire  # noqa: E402
 from src.variables import VARIABLES_DU_PASSE  # noqa: E402
 
@@ -213,16 +216,19 @@ def main():
     choix = parser.add_mutually_exclusive_group(required=True)
     choix.add_argument("--modele", help="nom d'un modèle de src/modeles.py, ou « tous »")
     choix.add_argument("--famille", choices=list(FAMILLES))
-    parser.add_argument("--niveau", type=int, choices=[1, 2], required=True)
+    choix.add_argument("--tableau", action="store_true", help="refaire seulement le tableau, sans lancer de modèle")
+    parser.add_argument("--niveau", type=int, choices=[1, 2])
     parser.add_argument("--passe", action="store_true", help="utiliser les 4 variables du passé")
     parser.add_argument("--sortie", help="dossier des résultats (défaut : resultats/06_modeles)")
     args = parser.parse_args()
+    if not args.tableau and args.niveau is None:
+        parser.error("--niveau est obligatoire pour lancer un modèle")
 
     config = charger_config()
     racine, graine = racine_projet(), config["projet"]["graine"]
     d = config["decoupage"]
-    noms = (FAMILLES[args.famille] if args.famille else list(catalogue(graine)) if args.modele == "tous"
-            else [args.modele])
+    noms = ([] if args.tableau else FAMILLES[args.famille] if args.famille
+            else list(catalogue(graine)) if args.modele == "tous" else [args.modele])
     inconnus = [n for n in noms if n not in catalogue(graine)]
     if inconnus:
         sys.exit(f"Modèle inconnu : {inconnus} ; modèles : {list(catalogue(graine))}")
@@ -313,6 +319,7 @@ def main():
                            "commit": x["commit"], "code_modifie_non_commite": modifie, **diag,
                            "candidat": bool(diag["bat_regle_naive"] and not modifie)})
         tableau = appliquer_remplacements(pd.DataFrame(lignes), config["choix_modele"]["remplacees"])
+        tableau = appliquer_regle_du_passe(tableau, tous_scores, d["annees_min_choix_modele"], d["plis_gagnes_min"])
         tableau, final = choisir_modele_final(tableau, tous_scores, d["annees_min_choix_modele"],
                                               config["choix_modele"]["ecart_types_proche"],
                                               config["choix_modele"]["simplicite"])

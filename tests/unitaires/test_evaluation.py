@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.evaluation import (ajouter_au_journal, appliquer_remplacements, bat_la_regle_naive, choisir_modele_final, evaluer_par_pli, resumer,
+from src.evaluation import (ajouter_au_journal, appliquer_regle_du_passe, appliquer_remplacements, bat_la_regle_naive, choisir_modele_final, evaluer_par_pli, resumer,
                             scores, tres_proche)
 
 pytestmark = pytest.mark.unitaire
@@ -189,3 +189,22 @@ def test_une_experience_refaite_n_est_plus_candidate():
     assert appliquer_remplacements(tableau.iloc[:1], {"E1": "E2"})["candidat"].tolist() == [True]   # E2 pas encore faite
     with pytest.raises(ValueError, match="ne peut pas"):
         appliquer_remplacements(tableau, {"E1": "E3"})
+
+
+def test_regle_du_passe_garde_ou_retire():
+    # lasso : le passé gagne 4 plis sur 5 -> gardé, E1 remplacée par E2. parzen : 2 plis -> E4 pas candidate.
+    # ridge niveau 2 avec passé sans expérience de comparaison -> pas candidate. E0 (remplacée) ignorée.
+    scores = pd.concat([plis_choix("E0", [0.9] * 5), plis_choix("E1", [0.20] * 5),
+                        plis_choix("E2", [0.25, 0.25, 0.25, 0.25, 0.19]),
+                        plis_choix("E3", [0.20] * 5), plis_choix("E4", [0.25, 0.25, 0.1, 0.1, 0.1]),
+                        plis_choix("E5", [0.3] * 5)])
+    tableau = pd.DataFrame({"id": ["E0", "E1", "E2", "E3", "E4", "E5"],
+                            "modele": ["lasso", "lasso", "lasso", "parzen", "parzen", "ridge"],
+                            "niveau": [1, 1, 1, 1, 1, 2], "passe": [False, False, True, False, True, True],
+                            "candidat": True, "remplacee_par": ["E1", None, None, None, None, None]})
+    t = appliquer_regle_du_passe(tableau, scores, 3, 4).set_index("id")
+    assert t["candidat"].to_dict() == {"E0": True, "E1": False, "E2": True, "E3": True, "E4": False, "E5": False}
+    assert t.at["E1", "remplacee_par"] == "E2" and t.at["E2", "compare_a"] == "E1"
+    assert t.at["E2", "passe_garde"] and t.at["E2", "plis_gagnes_par_le_passe"] == 4
+    assert t.at["E2", "gain_du_passe"] == pytest.approx(0.038)
+    assert t.at["E4", "passe_garde"] is False and t.at["E5", "compare_a"] is None

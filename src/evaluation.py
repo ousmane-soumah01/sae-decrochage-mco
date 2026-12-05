@@ -164,6 +164,49 @@ def appliquer_remplacements(tableau, remplacees):
     return t
 
 
+def appliquer_regle_du_passe(tableau, scores, annees_min, plis_gagnes_min, metrique="pr_auc"):
+    """Variables du passé (docs/decisions.md, « Variables du passé ») : gardées pour un modèle seulement
+    si elles le font mieux prédire que sans elles.
+
+    tableau : colonnes id, modele, niveau, passe, candidat, remplacee_par. Chaque expérience avec passé
+    est comparée à l'expérience sans passé du même modèle, au même niveau, non remplacée, sur les plis
+    d'au moins annees_min années (population « toutes ») : passé gardé si le gain moyen est positif et
+    si le passé gagne au moins plis_gagnes_min plis. Gardé : l'expérience sans passé est remplacée par
+    celle avec passé (remplacee_par, plus candidate). Sinon : l'expérience avec passé n'est pas
+    candidate. Sans expérience de comparaison : pas candidate. Plusieurs : erreur.
+    Ajoute : compare_a, gain_du_passe, plis_gagnes_par_le_passe, passe_garde.
+    """
+    t = tableau.copy()
+    for c in ("compare_a", "gain_du_passe", "plis_gagnes_par_le_passe", "passe_garde"):
+        t[c] = None
+
+    def plis(id_):
+        s = scores[(scores["id"] == id_) & (scores["population"] == "toutes") & (scores["annees_entrainement"] >= annees_min)]
+        return s.set_index("pli")[metrique]
+
+    sans_passe = t[~t["passe"].astype(bool) & t["remplacee_par"].isna()]
+    for i in t.index[t["passe"].astype(bool)]:
+        paire = sans_passe[(sans_passe["modele"] == t.at[i, "modele"]) & (sans_passe["niveau"] == t.at[i, "niveau"])]
+        if len(paire) > 1:
+            raise ValueError(f"{t.at[i, 'id']} : plusieurs expériences sans passé à comparer : {paire['id'].tolist()}")
+        if not len(paire):
+            t.at[i, "candidat"] = False
+            continue
+        j = paire.index[0]
+        avec, sans = plis(t.at[i, "id"]), plis(t.at[j, "id"])
+        if list(avec.index) != list(sans.index):
+            raise ValueError(f"{t.at[i, 'id']} et {t.at[j, 'id']} ne sont pas évaluées sur les mêmes plis.")
+        gain = avec - sans
+        garde = bool(gain.mean() > 0 and int((gain > 0).sum()) >= plis_gagnes_min)
+        t.at[i, "compare_a"], t.at[i, "passe_garde"] = t.at[j, "id"], garde
+        t.at[i, "gain_du_passe"], t.at[i, "plis_gagnes_par_le_passe"] = float(gain.mean()), int((gain > 0).sum())
+        if garde:
+            t.at[j, "remplacee_par"], t.at[j, "candidat"] = t.at[i, "id"], False
+        else:
+            t.at[i, "candidat"] = False
+    return t
+
+
 def choisir_modele_final(tableau, scores, annees_min, ecart_types, simplicite):
     """Modèle final, choisi sur la validation seulement (avant le test).
 
