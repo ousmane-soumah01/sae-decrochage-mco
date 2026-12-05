@@ -1,7 +1,8 @@
 """Modèles : préparations apprises dans chaque pli, catalogue des 19 modèles, niveaux 1 et 2.
 
 Règles (docs/decisions.md : « Cases vides », « Variables », plan des modèles validé le 20/11/2026) :
-  - variables : variables_des_modeles (51 variables, sans les variables de groupe) ; l'activité
+  - variables : variables_des_modeles (51 variables, sans les variables de groupe ; 55 avec les
+    4 variables du passé, quand la table les garde) ; l'activité
     entre une seule fois (log_activite pour les modèles « lisses », activite pour les arbres :
     l'une est le logarithme exact de l'autre) ;
   - incohérences réglées pour tous les modèles (src/cases_vides.py) : activité vide et capacité
@@ -12,6 +13,10 @@ Règles (docs/decisions.md : « Cases vides », « Variables », plan des modèl
   - préparation « lisse » (tous les modèles sauf les arbres) : log(1 + x) des quantités, taux
     d'occupation plafonné au 99e centile du pli, catégorielles en 0/1, centrage-réduction ;
   - préparation « arbres » : valeurs brutes, catégorielles en codes ;
+  - variables du passé (si la table les contient : 10_modeles.py --passe) : vides quand le passé est
+    inconnu, l'indicateur passe_inconnu le dit ; modèles « lisses » : écarts ramenés entre le 1er et
+    le 99e centile du pli, puis case vide -> médiane du pli ; arbres : case vide gardée (AdaBoost :
+    médiane du pli) ;
   - tout ce qui est appris (médianes, plafond, modalités, moyennes, écarts-types) l'est sur
     l'entraînement du pli seulement ; y n'est jamais lu par une préparation ;
   - niveau 1 : réglages fixes ; niveau 2 : grille fixée avant tout résultat, réglages choisis
@@ -44,6 +49,9 @@ RATIOS = ["taux_occupation_mco", "part_partielle_mco", "duree_moyenne_sejour_mco
           "part_journees_med", "part_journees_chi", "part_journees_obs"]
 ACTIVITE = ["activite", "log_activite"]
 PREFIXES_BINAIRES = ("a_", "inc_")
+PASSE_CONTINUES = ["ecart_passe", "ecart_passe_abs", "ecart_capacites_passe"]   # src.variables.VARIABLES_DU_PASSE
+PASSE_BINAIRE = "passe_inconnu"
+CENTILES_PASSE = (0.01, 0.99)         # écarts du passé ramenés dans ces centiles du pli (modèles lisses)
 AVANT = "avant_"                      # capacités déclarées en t-1 (colonnes ajoutées, jamais des variables)
 CENTILE_PLAFOND = 0.99                # taux d'occupation plafonné au 99e centile du pli (modèles lisses)
 VALEUR_HORS_PLAGE = -1.0              # ratio qui n'existe pas, pour un modèle qui refuse les cases vides
@@ -58,7 +66,9 @@ def groupes_de_variables(colonnes):
                "activite": [c for c in ACTIVITE if c in variables],
                "ratios": [c for c in RATIOS if c in variables],
                "categorielles": [c for c in CATEGORIELLES if c in variables],
-               "binaires": [c for c in variables if c.startswith(PREFIXES_BINAIRES)]}
+               "binaires": [c for c in variables if c.startswith(PREFIXES_BINAIRES)]
+               + [c for c in [PASSE_BINAIRE] if c in variables],
+               "passe": [c for c in PASSE_CONTINUES if c in variables]}
     ranges = {c for g in groupes.values() for c in g}
     oubliees = sorted(set(variables) - ranges)
     if oubliees:
@@ -94,6 +104,8 @@ class PreparationLisse(BaseEstimator, TransformerMixin):
         X = self._plafonner(X)
         self.imputation_ = MedianeEtIndicateurs(self.groupes_["quantites"] + self.groupes_["ratios"]).fit(X)
         self.modalites_ = {c: sorted(X[c].dropna().astype(str).unique()) for c in self.groupes_["categorielles"]}
+        self.passe_ = {c: (float(X[c].quantile(CENTILES_PASSE[0])), float(X[c].quantile(CENTILES_PASSE[1])),
+                           float(X[c].median())) for c in self.groupes_["passe"]}
         m = self.matrice(X, deja_regle=True)
         self.noms_ = list(m.columns)
         self.moyennes_, self.ecarts_ = m.mean(), m.std(ddof=0).replace(0, 1.0)
@@ -110,7 +122,9 @@ class PreparationLisse(BaseEstimator, TransformerMixin):
         q[self.groupes_["quantites"]] = np.log1p(q[self.groupes_["quantites"]])
         cat = pd.DataFrame({f"{c}={m}": (X[c].astype(str) == m).astype(float)
                             for c, modalites in self.modalites_.items() for m in modalites}, index=X.index)
-        return pd.concat([q, X[["log_activite"] + self.groupes_["binaires"]].astype(float), cat], axis=1)
+        passe = pd.DataFrame({c: X[c].clip(bas, haut).fillna(mediane)
+                              for c, (bas, haut, mediane) in self.passe_.items()}, index=X.index)
+        return pd.concat([q, X[["log_activite"] + self.groupes_["binaires"]].astype(float), passe, cat], axis=1)
 
     def transform(self, X):
         m = self.matrice(X)[self.noms_]
@@ -118,11 +132,12 @@ class PreparationLisse(BaseEstimator, TransformerMixin):
 
 
 class PreparationArbres(BaseEstimator, TransformerMixin):
-    """Modèles à arbres : valeurs brutes ; les ratios qui n'existent pas restent vides.
+    """Modèles à arbres : valeurs brutes ; les ratios qui n'existent pas et le passé inconnu restent vides.
 
     ratios_vides : « garder » (cases vides) ou « hors_plage » (VALEUR_HORS_PLAGE, pour un modèle
-    qui refuse les cases vides) ; categories : « codes » (entiers) ou « pandas » (type category,
-    lu tel quel par le gradient boosting). Modalité inconnue de l'entraînement : vide.
+    qui refuse les cases vides ; le passé inconnu reçoit alors la médiane du pli) ; categories :
+    « codes » (entiers) ou « pandas » (type category, lu tel quel par le gradient boosting).
+    Modalité inconnue de l'entraînement : vide.
     """
 
     def __init__(self, ratios_vides="garder", categories="codes"):
@@ -136,6 +151,7 @@ class PreparationArbres(BaseEstimator, TransformerMixin):
         self.groupes_ = groupes_de_variables(X.columns)
         self.imputation_ = MedianeEtIndicateurs(self.groupes_["quantites"]).fit(X)
         self.modalites_ = {c: sorted(X[c].dropna().astype(str).unique()) for c in self.groupes_["categorielles"]}
+        self.medianes_passe_ = X[self.groupes_["passe"]].median()
         self.noms_ = list(self.transform(X, deja_regle=True).columns)
         return self
 
@@ -146,7 +162,11 @@ class PreparationArbres(BaseEstimator, TransformerMixin):
         r = X[self.groupes_["ratios"]].astype(float)
         if self.ratios_vides == "hors_plage":
             r = r.fillna(VALEUR_HORS_PLAGE)
-        sortie = pd.concat([q, X[["activite"]].astype(float), r, X[self.groupes_["binaires"]].astype(float)], axis=1)
+        passe = X[self.groupes_["passe"]].astype(float)
+        if self.ratios_vides == "hors_plage":
+            passe = passe.fillna(self.medianes_passe_)
+        sortie = pd.concat([q, X[["activite"]].astype(float), r, X[self.groupes_["binaires"]].astype(float), passe],
+                           axis=1)
         for c, modalites in self.modalites_.items():
             valeurs = X[c].astype(str).where(X[c].notna())
             if self.categories == "pandas":

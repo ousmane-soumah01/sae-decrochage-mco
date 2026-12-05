@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from src.config import charger_config
 from src.variables import (
     CAPACITES,
     CATEGORIELLES,
@@ -16,10 +17,14 @@ from src.variables import (
     REGIONS_OUTRE_MER,
     REGROUPEMENT_CATR,
     RETIREES_DES_MODELES,
+    VARIABLES_DU_PASSE,
     VARIABLES_INTERDITES,
+    annee_avant,
     indicateur,
     ratio,
+    references_du_passe,
     variables_des_modeles,
+    variables_du_passe,
     variables_explicatives,
     verifier_sans_fuite,
 )
@@ -142,3 +147,45 @@ def test_variables_des_modeles_sans_les_variables_de_groupe():
 def test_variables_des_modeles_refuse_une_variable_interdite():
     with pytest.raises(ValueError, match="interdites"):
         variables_des_modeles(["log_activite", "y"])
+
+
+# --- Variables du passé ---------------------------------------------------------------------
+
+def test_annee_avant_saute_2020():
+    assert annee_avant(2014) == 2013 and annee_avant(2022) == 2021
+    assert annee_avant(2021) == 2019                    # 2020 n'est lu nulle part
+
+
+def test_references_du_passe_calculees_a_la_main():
+    # A et B au-dessus du seuil (1 000) en 2019 ; 2020 ne doit pas compter pour t = 2021.
+    panel = pd.DataFrame({"fi": ["A", "B"] * 3, "fi_ej": "E", "an": [2019, 2019, 2020, 2020, 2021, 2021],
+                          "activite": [2000.0, 3000.0, 1.0, 1.0, 1800.0, 3300.0]})
+    r = references_du_passe(panel, charger_config())
+    assert r.loc[2021, "annee_avant"] == 2019 and r.loc[2021, "ans"] == 2
+    assert r.loc[2021, "reference"] == pytest.approx((1800 + 3300) / (2000 + 3000) - 1)
+    assert r.loc[2020, "reference"] == pytest.approx(2 / 5000 - 1)
+    assert np.isnan(r.loc[2019, "reference"])           # pas d'année d'avant dans le panel
+
+
+def test_variables_du_passe_calculees_a_la_main():
+    panel = pd.DataFrame({"fi": ["A", "A", "A", "A", "C"], "an": [2013, 2014, 2019, 2021, 2021],
+                          "activite": [1000.0, 900.0, 2000.0, 1800.0, 1500.0],
+                          "lit_mco": [5.0, 5.0, 20.0, 10.0, 8.0], "pla_mco": [0.0, 0.0, np.nan, 5.0, 0.0]})
+    references = pd.DataFrame({"annee_avant": [2013, 2019], "ans": [1, 2], "reference": [-0.1, 0.02]},
+                              index=pd.Index([2014, 2021], name="t"))
+    table = pd.DataFrame({"fi": ["A", "A", "C"], "t": [2014, 2021, 2021], "activite": [900.0, 1800.0, 1500.0]},
+                         index=[10, 11, 12])
+    v = variables_du_passe(table, panel, references)
+    assert list(v.columns) == VARIABLES_DU_PASSE and list(v.index) == [10, 11, 12]
+    assert v.loc[10, "ecart_passe"] == pytest.approx(0.0)              # -10 %, comme la France
+    attendu = (np.log(1800 / 2000) - np.log(1.02)) / 2                  # 2019 -> 2021, par an
+    assert v.loc[11, "ecart_passe"] == pytest.approx(attendu)
+    assert v.loc[11, "ecart_passe_abs"] == pytest.approx(abs(attendu))
+    assert v.loc[11, "ecart_capacites_passe"] == pytest.approx(np.log(16 / 21))   # places vides en 2019 : 20 lits
+    assert v.loc[12, "passe_inconnu"] == 1 and v.loc[12, ["ecart_passe", "ecart_capacites_passe"]].isna().all()
+    assert v.loc[[10, 11], "passe_inconnu"].eq(0).all()
+
+
+def test_variables_du_passe_sans_fuite():
+    verifier_sans_fuite(VARIABLES_DU_PASSE)
+    assert set(VARIABLES_DU_PASSE) <= set(variables_des_modeles(VARIABLES_DU_PASSE))

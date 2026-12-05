@@ -4,12 +4,16 @@ Lancement, depuis la racine du dépôt (après scripts/08_references.py) :
     python scripts/10_modeles.py --modele lda --niveau 1
     python scripts/10_modeles.py --famille parametriques --niveau 2
     python scripts/10_modeles.py --modele tous --niveau 1
+    python scripts/10_modeles.py --modele lasso --niveau 1 --passe
 Modèles, préparations et grilles : src/modeles.py (plan validé le 20/11/2026).
+Sans --passe, les 4 variables du passé (src.variables.VARIABLES_DU_PASSE) sont retirées avant
+d'apprendre : le modèle voit les mêmes variables qu'avant leur ajout à la table. Avec --passe, il les
+utilise ; « passe » est noté dans les réglages du journal et dans le libellé du tableau.
 
 Pour chaque modèle (validation croisée par année, entraînement seulement, test jamais lu) :
   - une expérience dans le journal (E003, E004…) : scores de validation et d'entraînement pli par
     pli, réglages choisis et paramètres appris (parametres/<id>.json) ; une expérience déjà faite
-    avec le même code commité et la même table n'est pas recalculée ;
+    avec le même code commité, la même table et le même choix du passé n'est pas recalculée ;
   - le diagnostic du sur-apprentissage, sur la moyenne des plis d'au moins 3 années d'entraînement
     (decoupage.annees_min_choix_modele) : PR-AUC moyenne d'entraînement, de validation, et leur écart,
     à côté du hasard (E001) et de la règle naïve (E002), avec bat_la_regle_naive ;
@@ -54,6 +58,7 @@ from src.decoupage import plis_par_annee  # noqa: E402
 from src.evaluation import (FICHIER_JOURNAL, FICHIER_SCORES, ajouter_au_journal, bat_la_regle_naive,  # noqa: E402
                             appliquer_remplacements, choisir_modele_final, empreinte, evaluer_par_pli, resumer, version_du_code)
 from src.modeles import ajouter_annee_avant, catalogue, construire, fabrique_predire  # noqa: E402
+from src.variables import VARIABLES_DU_PASSE  # noqa: E402
 
 FAMILLES = {
     "base": ["regression_lineaire", "logistique"],
@@ -71,14 +76,15 @@ def prochain_id(journal):
     return f"E{max(numeros) + 1:03d}"
 
 
-def deja_fait(journal, modele, niveau, commit, modifie, empreinte_table):
-    """Même modèle, même niveau, même code commité, même table : on ne recalcule pas."""
+def deja_fait(journal, modele, niveau, commit, modifie, empreinte_table, passe=False):
+    """Même modèle, même niveau, même choix du passé, même code commité, même table : on ne recalcule pas."""
     if modifie or not len(journal):
         return None
     j = journal[(journal["modele"] == modele) & (journal["commit"] == commit)
                 & (journal["empreinte_table"] == empreinte_table)
                 & (journal["code_modifie_non_commite"].astype(str) == "False")]
-    j = j[j["reglages"].map(lambda r: json.loads(r).get("niveau")) == niveau]
+    j = j[j["reglages"].map(lambda r: (json.loads(r).get("niveau"), json.loads(r).get("passe", False)))
+          == (niveau, passe)]
     return j["id"].iloc[0] if len(j) else None
 
 
@@ -208,6 +214,7 @@ def main():
     choix.add_argument("--modele", help="nom d'un modèle de src/modeles.py, ou « tous »")
     choix.add_argument("--famille", choices=list(FAMILLES))
     parser.add_argument("--niveau", type=int, choices=[1, 2], required=True)
+    parser.add_argument("--passe", action="store_true", help="utiliser les 4 variables du passé")
     parser.add_argument("--sortie", help="dossier des résultats (défaut : resultats/06_modeles)")
     args = parser.parse_args()
 
@@ -223,6 +230,11 @@ def main():
     chemin_table = chemin_donnees(config, "dossier_preparees") / "modelisation_mco.parquet"
     table = pd.read_parquet(chemin_table)
     panel = pd.read_parquet(chemin_donnees(config, "dossier_preparees") / "panel_mco.parquet")
+    manque = [c for c in VARIABLES_DU_PASSE if c not in table]
+    if args.passe and manque:
+        sys.exit(f"Variables du passé absentes de la table : {manque} (relancer scripts/05_table_modelisation.py)")
+    if not args.passe:
+        table = table.drop(columns=[c for c in VARIABLES_DU_PASSE if c in table])
     entrainement = table[table["partie"] == "entrainement"].sort_values(["t", "fi"]).reset_index(drop=True)
     entrainement = ajouter_annee_avant(entrainement, panel)
     plis = plis_par_annee(entrainement["t"].to_numpy(), d["annees_min_entrainement"])
@@ -232,7 +244,8 @@ def main():
     figures.mkdir(parents=True, exist_ok=True)
     commit, modifie = version_du_code(racine)
     signature = empreinte(chemin_table)
-    print(f"Entraînement : {len(entrainement)} lignes, {len(plis)} plis ; niveau {args.niveau} ; code {commit}"
+    print(f"Entraînement : {len(entrainement)} lignes, {len(plis)} plis ; niveau {args.niveau}"
+          f"{' ; avec les variables du passé' if args.passe else ''} ; code {commit}"
           f"{' (modifié, non commité : essai, ne compte pas pour le choix)' if modifie else ''}")
 
     def lire(fichier):
@@ -244,9 +257,10 @@ def main():
 
     for nom in noms:
         journal = lire(FICHIER_JOURNAL)
-        fait = deja_fait(journal, nom, args.niveau, commit, modifie, signature)
+        fait = deja_fait(journal, nom, args.niveau, commit, modifie, signature, args.passe)
         if fait:
-            print(f"{nom} (niveau {args.niveau}) : déjà fait ({fait}), ni recalculé ni remplacé")
+            print(f"{nom} (niveau {args.niveau}{', passé' if args.passe else ''}) : déjà fait ({fait}),"
+                  f" ni recalculé ni remplacé")
             continue
         id_ = prochain_id(pd.concat([journal, pd.read_csv(journal_officiel / FICHIER_JOURNAL, dtype={"id": str})]))
         debut = time.time()
@@ -258,7 +272,8 @@ def main():
         preparation = catalogue(graine)[nom][0]
         experience = {"id": id_, "date": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "commit": commit,
                       "code_modifie_non_commite": modifie, "empreinte_table": signature, "modele": nom,
-                      "reglages": json.dumps({"niveau": args.niveau, **reglages_niveau_1(nom, graine)}, default=str),
+                      "reglages": json.dumps({"niveau": args.niveau, **({"passe": True} if args.passe else {}),
+                                              **reglages_niveau_1(nom, graine)}, default=str),
                       "preparation": preparation, "graine": graine,
                       **{k: round(v, 4) for k, v in resumer(scores, d["annees_min_choix_modele"]).items()},
                       "commentaire": f"niveau {args.niveau} ; {duree:.0f} s"
@@ -285,13 +300,16 @@ def main():
         for _, x in modeles.iterrows():
             reglages = json.loads(x["reglages"])
             niveau = reglages.pop("niveau")
+            passe = bool(reglages.pop("passe", False))
             if niveau == 2:
                 choisis = json.loads((dossier / "parametres" / f"{x['id']}.json").read_text(encoding="utf-8"))
                 reglages = {"choisis dans le dernier pli": choisis[-1].get("reglages_choisis")}
             modifie = str(x["code_modifie_non_commite"]) == "True"
             diag = diagnostic(x["id"], tous_scores, references, d["annees_min_choix_modele"], d["plis_gagnes_min"])
             lignes.append({"id": x["id"], "modele": x["modele"], "famille": famille.get(x["modele"]), "niveau": niveau,
-                           "libelle": f"{x['modele']} · niveau {niveau} · {json.dumps(reglages, ensure_ascii=False) if reglages else 'réglages par défaut'}",
+                           "passe": passe,
+                           "libelle": f"{x['modele']} · niveau {niveau}{' · avec passé' if passe else ''} · "
+                                      f"{json.dumps(reglages, ensure_ascii=False) if reglages else 'réglages par défaut'}",
                            "commit": x["commit"], "code_modifie_non_commite": modifie, **diag,
                            "candidat": bool(diag["bat_regle_naive"] and not modifie)})
         tableau = appliquer_remplacements(pd.DataFrame(lignes), config["choix_modele"]["remplacees"])

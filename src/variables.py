@@ -12,13 +12,16 @@
 Décisions : docs/nettoyage_donnees.md.
 
 Puis les variables explicatives de la table de modélisation (variables_explicatives) :
-seulement ce qui est connu en t, jamais ce qui vient de t+1 (VARIABLES_INTERDITES).
+seulement ce qui est connu en t, jamais ce qui vient de t+1 (VARIABLES_INTERDITES) ; et les
+variables du passé (variables_du_passe), lues dans l'année d'avant.
 """
 
 import numpy as np
 import pandas as pd
 
+from src.activite import est_eligible
 from src.chargement import empiler_table
+from src.cible import construire_passages, reference_ponderee
 from src.nettoyage import (
     capacite_vide_a_zero,
     convertir_quantites,
@@ -221,3 +224,72 @@ def verifier_sans_fuite(colonnes):
     interdites = sorted(set(colonnes) & set(VARIABLES_INTERDITES))
     if interdites:
         raise ValueError(f"Variables interdites parmi les variables explicatives : {interdites}")
+
+
+# --- Variables du passé (docs/decisions.md, « Variables du passé », validé le 05/12/2026) ----------
+
+# Les 4 variables, dans la table ; un modèle les utilise seulement si on le demande (10_modeles.py --passe).
+VARIABLES_DU_PASSE = ["ecart_passe", "ecart_passe_abs", "ecart_capacites_passe", "passe_inconnu"]
+# Années jamais lues pour construire une variable (Covid) : l'année d'avant de t = 2021 est 2019.
+ANNEES_NON_LUES = [2020]
+
+
+def annee_avant(t):
+    """L'année lue comme « année d'avant » de t : t-1, en sautant ANNEES_NON_LUES."""
+    a = t - 1
+    while a in ANNEES_NON_LUES:
+        a -= 1
+    return a
+
+
+def references_du_passe(panel, config):
+    """Référence nationale de la période « année d'avant -> t », pour chaque année t du panel.
+
+    Même définition que la cible (src.cible.reference_ponderee) : somme des activités en t divisée
+    par la somme l'année d'avant, moins 1, sur les établissements au-dessus du seuil l'année d'avant
+    et actifs en t. panel : colonnes fi, an, fi_ej, activite. Renvoie un tableau indexé par t :
+    annee_avant, ans (durée de la période) et reference (vide s'il n'y a pas d'année d'avant).
+    """
+    lignes = []
+    for t in sorted(panel["an"].unique()):
+        avant = annee_avant(t)
+        periode = panel[panel["an"].isin([avant, t])].copy()
+        periode["an"] = periode["an"].replace({t: avant + 1})         # t rattaché à l'année d'avant + 1
+        ref = reference_ponderee(construire_passages(periode, config)).get(avant, np.nan)
+        lignes.append({"t": t, "annee_avant": avant, "ans": t - avant, "reference": ref})
+    return pd.DataFrame(lignes).set_index("t")
+
+
+def variables_du_passe(table, panel, references):
+    """Les 4 variables du passé pour chaque ligne (fi, t) de table ; même index que table.
+
+    table : colonnes fi, t, activite (activité en t) ; panel : fi, an, activite, lit_mco, pla_mco ;
+    references : sortie de references_du_passe.
+      - ecart_passe = [log(activité t / activité de l'année d'avant) - log(1 + référence)] / ans :
+        écart à l'évolution nationale, par an (2021 : période 2019 -> 2021, divisée par 2) ;
+      - ecart_passe_abs : sa valeur absolue (une forte hausse est aussi un signal) ;
+      - ecart_capacites_passe = log((lits + places MCO en t + 1) / (même chose l'année d'avant + 1)),
+        vide si les capacités sont inconnues l'une des deux années ;
+      - passe_inconnu = 1 si l'activité de l'année d'avant n'est pas connue et positive (site nouveau,
+        t = 2013) ; les trois autres variables sont alors vides.
+    """
+    capacite = panel[["lit_mco", "pla_mco"]].sum(axis=1, min_count=1)
+    valeurs = panel[["fi", "an", "activite"]].assign(capacite=capacite)
+    x = table[["fi", "t", "activite"]].reset_index(drop=True)
+    x["annee_avant"] = x["t"].map(references["annee_avant"])
+    x["ans"] = x["t"].map(references["ans"])
+    x["reference"] = x["t"].map(references["reference"])
+    x = x.merge(valeurs.rename(columns={"an": "annee_avant", "activite": "activite_avant",
+                                        "capacite": "capacite_avant"}),
+                on=["fi", "annee_avant"], how="left", validate="many_to_one")
+    x = x.merge(valeurs[["fi", "an", "capacite"]].rename(columns={"an": "t"}),
+                on=["fi", "t"], how="left", validate="many_to_one")
+    connu = (x["activite_avant"] > 0) & (x["activite"] > 0) & x["reference"].notna()
+    sortie = pd.DataFrame(index=x.index)
+    ecart = (np.log(x["activite"] / x["activite_avant"]) - np.log1p(x["reference"])) / x["ans"]
+    sortie["ecart_passe"] = ecart.where(connu)
+    sortie["ecart_passe_abs"] = sortie["ecart_passe"].abs()
+    sortie["ecart_capacites_passe"] = np.log((x["capacite"] + 1) / (x["capacite_avant"] + 1)).where(connu)
+    sortie["passe_inconnu"] = (~connu).astype(int)
+    sortie.index = table.index
+    return sortie

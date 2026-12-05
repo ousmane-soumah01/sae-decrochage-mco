@@ -117,6 +117,20 @@ Faits du découpage seulement ; le seul score est celui de la règle naïve (E00
 pour mesurer le bruit d'un pli.
   - plis_taille_et_bruit.csv : chaque pli, ses lignes, ses y = 1 (dont sorties) et l'écart-type
     bootstrap de la PR-AUC de la règle naïve.
+
+Question 13 : les variables du passé apportent-elles une information que la taille n'a pas ?
+(décidée après les modèles ; lancement seul : python scripts/04_preanalyse.py 13)
+Variables : src.variables.variables_du_passe (année d'avant = t-1, sauf t = 2021 -> 2019, 2020 n'étant
+lu nulle part ; ecart_passe divisé par la durée de la période, décidé après le tableau passe_par_annee).
+Couverture : toutes les parties (sans y) ; tout le reste : entraînement seulement.
+  - passe_couverture.csv, passe_references.csv ;
+  - passe_quintiles.csv : part de y = 1, de décrochages et de sorties par quintile de ecart_passe ;
+  - passe_auc_seules.csv : AUC de chaque variable seule (toutes, décrochages, sorties contre stables),
+    et corrélation de Spearman avec log(activité) ;
+  - passe_effet_a_taille_egale.csv : logistique sur log(activité) et les variables du passé ;
+  - passe_par_annee.csv : dispersion de ecart_passe et part de y = 1 après une forte baisse, par année
+    (2021 : écart sur deux ans) ;
+  - passe_inconnu.csv : part de y = 1 des lignes sans passé (hors 2013).
 """
 
 import copy
@@ -152,7 +166,8 @@ from src.cible import (  # noqa: E402
 from src.config import charger_config, chemin_donnees, racine_projet  # noqa: E402
 from src.decoupage import lignes_evaluees, plis_par_annee, separer_test  # noqa: E402
 from src.nettoyage import vers_nombre  # noqa: E402
-from src.variables import RETIREES_DES_MODELES, variables_explicatives  # noqa: E402
+from src.variables import (RETIREES_DES_MODELES, references_du_passe, variables_du_passe,  # noqa: E402
+                           variables_explicatives)
 
 COMPOSANTES = ["jou_mco", "sejhc_mco", "sej0_mco", "sejhp_mco", "sea_mco"]
 POIDS_CANDIDATS = {"1/3": 1 / 3, "1/2": 1 / 2, "1": 1.0}
@@ -200,6 +215,9 @@ def main():
     tableaux = racine_projet() / "resultats" / "02_preanalyse" / "tableaux"
     tableaux.mkdir(parents=True, exist_ok=True)
     pd.set_option("display.width", 200)
+    if sys.argv[1:] == ["13"]:
+        question_13(panel, config, tableaux)
+        return
 
     # 1. Poids de chaque composante à l'échelle nationale
     nat = panel.groupby("an")[COMPOSANTES].sum()
@@ -501,6 +519,7 @@ def main():
     question_10(panel, config, tableaux)
     question_11(panel, config, tableaux)
     question_12(panel, config, tableaux)
+    question_13(panel, config, tableaux)
 
     print(f"\nTableaux écrits dans {tableaux.relative_to(racine_projet())}, figures dans "
           f"{figures.relative_to(racine_projet())}")
@@ -1100,6 +1119,94 @@ def question_12(panel, config, tableaux):
     plis.round(4).to_csv(tableaux / "plis_taille_et_bruit.csv")
     print("\n32. Taille et bruit de chaque pli (bootstrap : 1 000 tirages des lignes de validation) :")
     print(plis.round(3).to_string())
+
+
+def question_13(panel, config, tableaux):
+    """Question 13 : variables du passé, couverture et lien avec y à l'entraînement."""
+    panel = panel.copy()
+    panel["an"] = panel["an"].astype(int)
+    panel["activite"] = calculer_activite(panel, config)
+    table = pd.read_parquet(chemin_donnees(config, "dossier_preparees") / "modelisation_mco.parquet")
+    references = references_du_passe(panel, config)
+    passe = variables_du_passe(table, panel, references)
+    x = pd.concat([table[["fi", "t", "partie", "y", "classe", "log_activite"]], passe], axis=1)
+
+    couverture = x.groupby(["partie", "t"]).agg(
+        lignes=("fi", "size"), avec_passe=("passe_inconnu", lambda s: int((s == 0).sum())),
+        capacites_connues=("ecart_capacites_passe", lambda s: int(s.notna().sum())))
+    couverture.to_csv(tableaux / "passe_couverture.csv")
+    refs = references.loc[sorted(x["t"].unique())]
+    refs.round(5).to_csv(tableaux / "passe_references.csv")
+    print("\n33. Couverture (toutes les parties) et référence de la période « année d'avant -> t » :")
+    print(couverture.join(refs, on="t").round(4).to_string())
+
+    e = x[x["partie"] == "entrainement"].copy()
+    c = e[e["passe_inconnu"] == 0].copy()
+    c["quintile"] = pd.qcut(c["ecart_passe"], 5, labels=[1, 2, 3, 4, 5])
+
+    def parts(g):
+        return pd.Series({"lignes": len(g), "ecart_min": g["ecart_passe"].min(), "ecart_max": g["ecart_passe"].max(),
+                          "y1_pct": 100 * g["y"].mean(), "decrochages_pct": 100 * (g["classe"] == "decrochage").mean(),
+                          "sorties_pct": 100 * (g["classe"] == "sortie").mean()})
+
+    quint = c.groupby("quintile", observed=True).apply(parts)
+    quint.loc["ensemble"] = parts(c)
+    quint.round(3).to_csv(tableaux / "passe_quintiles.csv")
+    print(f"\n34. Entraînement, lignes avec passé ({len(c)}), par quintile de ecart_passe :")
+    print(quint.round(3).to_string())
+
+    sens = {"- ecart_passe": -c["ecart_passe"], "ecart_passe_abs": c["ecart_passe_abs"],
+            "- ecart_capacites_passe": -c["ecart_capacites_passe"],
+            "|ecart_capacites_passe|": c["ecart_capacites_passe"].abs(), "- log_activite": -c["log_activite"]}
+    lignes = []
+    for nom, v in sens.items():
+        ligne = {"variable": nom, "spearman_avec_log_activite": v.corr(c["log_activite"], method="spearman")}
+        for pop, garde in (("toutes", c.index), ("decrochages", c.index[c["classe"] != "sortie"]),
+                           ("sorties", c.index[c["classe"] != "decrochage"])):
+            ok = v.loc[garde].notna()
+            ligne[f"auc_{pop}"] = roc_auc_score(c.loc[garde][ok]["y"], v.loc[garde][ok])
+        lignes.append(ligne)
+    auc = pd.DataFrame(lignes).set_index("variable")
+    auc.round(4).to_csv(tableaux / "passe_auc_seules.csv")
+    print("\n35. Entraînement, lignes avec passé : AUC de chaque variable seule (sens : plus grand = plus à risque) :")
+    print(auc.round(3).to_string())
+
+    d = c.dropna(subset=["ecart_capacites_passe"])
+    noms = ["log_activite", "ecart_passe", "ecart_passe_abs", "ecart_capacites_passe"]
+    z = (d[noms] - d[noms].mean()) / d[noms].std()
+    effets = []
+    for variables in (["log_activite"], noms):
+        m = LogisticRegression(C=1e6, max_iter=5000).fit(z[variables], d["y"])
+        for v, coef in zip(variables, m.coef_[0]):
+            effets.append({"modele": " + ".join(variables), "variable": v,
+                           "rapport_de_cotes_par_ecart_type": np.exp(coef)})
+    effets = pd.DataFrame(effets).set_index(["modele", "variable"])
+    effets.round(4).to_csv(tableaux / "passe_effet_a_taille_egale.csv")
+    print(f"\n36. Entraînement ({len(d)} lignes), logistique sur variables centrées-réduites, sans pénalité :")
+    print(effets.round(3).to_string())
+
+    seuil = -0.15
+    par_annee = c.groupby("t").apply(lambda g: pd.Series({
+        "lignes": len(g), "ans": references.loc[g.name, "ans"],
+        "ecart_type_sur_la_periode": (g["ecart_passe"] * references.loc[g.name, "ans"]).std(),
+        "ecart_type": g["ecart_passe"].std(),
+        "q10": g["ecart_passe"].quantile(0.1), "mediane": g["ecart_passe"].median(),
+        "q90": g["ecart_passe"].quantile(0.9),
+        "part_forte_baisse_pct": 100 * (g["ecart_passe"] < seuil).mean(),
+        "y1_pct_apres_forte_baisse": 100 * g.loc[g["ecart_passe"] < seuil, "y"].mean(),
+        "y1_pct_sinon": 100 * g.loc[g["ecart_passe"] >= seuil, "y"].mean()}))
+    par_annee.round(3).to_csv(tableaux / "passe_par_annee.csv")
+    print(f"\n37. Entraînement, par année t : dispersion de ecart_passe et part de y = 1 après une forte baisse "
+          f"(ecart_passe par an < {seuil}) :")
+    print(par_annee.round(3).to_string())
+
+    inconnu = e.assign(groupe=np.where(e["t"] == e["t"].min(), "t = 2013 (aucune année d'avant)",
+                                       np.where(e["passe_inconnu"] == 1, "sans passé, hors 2013", "avec passé")))
+    inconnu = inconnu.groupby("groupe").agg(lignes=("y", "size"), y1=("y", "sum"), y1_pct=("y", "mean"))
+    inconnu["y1_pct"] *= 100
+    inconnu.round(3).to_csv(tableaux / "passe_inconnu.csv")
+    print("\n38. Entraînement, lignes sans passé :")
+    print(inconnu.round(3).to_string())
 
 
 if __name__ == "__main__":

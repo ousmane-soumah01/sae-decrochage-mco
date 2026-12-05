@@ -168,3 +168,47 @@ def test_cart_prend_l_elagage_sur_le_chemin_de_l_entrainement():
     g = grille("cart", 42, table_synthetique())
     alphas = sorted({r["modele__ccp_alpha"] for r in g})
     assert alphas[0] == 0.0 and len(alphas) > 1 and len(g) == 3 * len(alphas)
+
+
+def ajouter_passe(t, graine=7):
+    """Les 4 variables du passé, avec des cases vides et des valeurs extrêmes."""
+    r = np.random.default_rng(graine)
+    t = t.copy()
+    t["ecart_passe"] = r.normal(0, 0.15, len(t))
+    t.loc[t.index[0], "ecart_passe"] = 4.0                     # valeur extrême
+    t["ecart_capacites_passe"] = r.normal(0, 0.1, len(t))
+    t.loc[t.index[1:6], ["ecart_passe", "ecart_capacites_passe"]] = np.nan
+    t["ecart_passe_abs"] = t["ecart_passe"].abs()
+    t["passe_inconnu"] = t["ecart_passe"].isna().astype(int)
+    return t
+
+
+def test_passe_lisse_plafonne_puis_remplit_par_la_mediane():
+    entr = ajouter_passe(table_synthetique())
+    prep = PreparationLisse().fit(entr)
+    assert {"ecart_passe", "ecart_passe_abs", "ecart_capacites_passe", "passe_inconnu"} <= set(prep.noms_)
+    assert not any(n.startswith("vide_ecart") for n in prep.noms_)     # passe_inconnu suffit
+    m = prep.matrice(entr)
+    assert m.loc[0, "ecart_passe"] == pytest.approx(entr["ecart_passe"].quantile(0.99))
+    assert m.loc[1, "ecart_passe"] == pytest.approx(entr["ecart_passe"].median())
+    assert np.isfinite(prep.transform(entr)).all()
+    sans = PreparationLisse().fit(table_synthetique())
+    assert not set(sans.noms_) & {"ecart_passe", "passe_inconnu"}      # table sans passé : rien ne change
+
+
+def test_passe_arbres_garde_les_cases_vides_sauf_adaboost():
+    entr = ajouter_passe(table_synthetique())
+    x = PreparationArbres().fit(entr).transform(entr)
+    assert x.loc[1, "ecart_passe"] != x.loc[1, "ecart_passe"] and x.loc[0, "ecart_passe"] == 4.0   # vide, brut
+    h = PreparationArbres(ratios_vides="hors_plage").fit(entr).transform(entr)
+    assert h.loc[1, "ecart_passe"] == pytest.approx(entr["ecart_passe"].median()) and not h.isna().any().any()
+
+
+def test_les_modeles_apprennent_avec_le_passe():
+    entr, val = ajouter_passe(table_synthetique()), ajouter_passe(table_synthetique(60, graine=3), graine=8)
+    for nom in ("lasso", "acp_logistique", "gradient_boosting", "adaboost", "foret"):
+        pipe = construire(nom, 42)
+        if nom in ("foret", "adaboost"):
+            pipe.set_params(modele__n_estimators=10)
+        p = pipe.fit(entr, entr["y"]).predict_proba(val)[:, 1]
+        assert np.isfinite(p).all(), nom
