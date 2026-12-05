@@ -3,3 +3,7 @@ E001,2026-11-20 23:18,2cdce06,False,c70074d0db8951603526bc9c92d4b50d,hasard,{},a
 E002,2026-11-20 23:18,2cdce06,False,c70074d0db8951603526bc9c92d4b50d,regle_naive,"{""C"": 1000000.0}",log(1 + activite),42,0.1328,0.1314,0.752,0.7497,0.0478,0.0492,"règle naïve, recette fixée avant tout modèle : logistique sur log(1 + activité) seule"
 E003,2026-12-05 01:18,e4fe305,False,c70074d0db8951603526bc9c92d4b50d,regression_lineaire,"{""niveau"": 1}",lisse,42,0.184,0.1836,0.7545,0.7592,0.0468,0.048,niveau 1 ; 1 s
 E004,2026-12-05 01:18,e4fe305,False,c70074d0db8951603526bc9c92d4b50d,logistique,"{""niveau"": 1}",lisse,42,0.1892,0.1933,0.7618,0.768,0.0483,0.0488,niveau 1 ; 2 s
+E005,2026-12-05 01:22,d100210,False,c70074d0db8951603526bc9c92d4b50d,lda,"{""niveau"": 1}",lisse,42,0.184,0.1836,0.7545,0.7592,0.0526,0.0539,niveau 1 ; 2 s
+E006,2026-12-05 01:22,d100210,False,c70074d0db8951603526bc9c92d4b50d,lda_retrecissement,"{""niveau"": 1, ""modele__shrinkage"": ""auto""}",lisse,42,0.1812,0.1879,0.7638,0.7635,0.0504,0.0515,niveau 1 ; 2 s
+E007,2026-12-05 01:22,d100210,False,c70074d0db8951603526bc9c92d4b50d,qda,"{""niveau"": 1, ""modele__reg_param"": 0.1}",lisse,42,0.1386,0.1404,0.7461,0.7464,0.1787,0.1682,niveau 1 ; 2 s ; avertissements : 1 x The covariance matrix of class 1 is not full rank. Increasing the value of parameter `reg_
+E008,2026-12-05 01:22,d100210,False,c70074d0db8951603526bc9c92d4b50d,bayes_naif,"{""niveau"": 1, ""modele__var_smoothing"": 1e-09}",lisse,42,0.1024,0.1104,0.7191,0.738,0.5356,0.5305,niveau 1 ; 1 s
