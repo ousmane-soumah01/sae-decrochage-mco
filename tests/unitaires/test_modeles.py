@@ -154,6 +154,15 @@ def test_acp_parzen_remet_les_composantes_a_variance_1():
     assert z.shape[1] == 5 and np.allclose(z.std(axis=0, ddof=1), 1, atol=1e-6)
 
 
+def test_lasso_et_elasticnet_sont_reproductibles():
+    # liblinear et saga mélangent les lignes au hasard : sans graine, deux apprentissages diffèrent.
+    entr, val = table_synthetique(), table_synthetique(60, graine=3)
+    for nom in ("lasso", "elasticnet"):
+        p1 = construire(nom, 42).fit(entr, entr["y"]).predict_proba(val)[:, 1]
+        p2 = construire(nom, 42).fit(entr, entr["y"]).predict_proba(val)[:, 1]
+        assert np.array_equal(p1, p2), nom
+
+
 def test_cart_prend_l_elagage_sur_le_chemin_de_l_entrainement():
     from src.modeles import grille
     g = grille("cart", 42, table_synthetique())

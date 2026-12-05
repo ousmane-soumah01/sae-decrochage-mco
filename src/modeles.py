@@ -194,7 +194,9 @@ class NoyauParzen(BaseEstimator, ClassifierMixin):
 # ------------------------------------------------------------------ catalogue
 def catalogue(graine):
     """Les 19 modèles : préparation, modèle au niveau 1, grille du niveau 2 (plan du 20/11/2026 ; grille
-    de Parzen élargie et ACP + Parzen ajouté le 05/12/2026, docs/decisions.md).
+    de Parzen élargie et ACP + Parzen ajouté le 05/12/2026 ; grilles de Ridge, Lasso, bagging et AdaBoost
+    complétées le 05/12/2026 avant le niveau 2, ainsi que celles d'ElasticNet, ACP + logistique, forêt et
+    gradient boosting, docs/decisions.md).
 
     Modèle précédé d'une ACP : ("acp", modèle) ou ("acp", modèle, options de l'ACP).
 
@@ -222,27 +224,32 @@ def catalogue(graine):
         "acp_parzen": (lisse, ("acp", NoyauParzen(largeur=0.5), {"whiten": True}),
                        {"acp__n_components": [5, 8, 15], "modele__largeur": [0.25, 0.5, 1.0, 2.0]}),
         "ridge": (lisse, LogisticRegression(penalty="l2", C=1.0, max_iter=5000),
-                  {"modele__C": C, "modele__class_weight": [None, "balanced"]}),
-        "lasso": (lisse, LogisticRegression(penalty="l1", C=1.0, solver="liblinear", max_iter=5000),
-                  {"modele__C": C, "modele__class_weight": [None, "balanced"]}),
+                  {"modele__C": C + [100], "modele__class_weight": [None, "balanced"]}),
+        # liblinear et saga mélangent les lignes au hasard : graine fixée (reproductibilité, 05/12/2026).
+        "lasso": (lisse, LogisticRegression(penalty="l1", C=1.0, solver="liblinear", max_iter=5000,
+                                            random_state=graine),
+                  {"modele__C": C + [100], "modele__class_weight": [None, "balanced"]}),
         "elasticnet": (lisse, LogisticRegression(penalty="elasticnet", C=1.0, l1_ratio=0.5, solver="saga",
-                                                 max_iter=5000),
-                       {"modele__C": C, "modele__l1_ratio": [0.2, 0.5, 0.8]}),
+                                                 max_iter=5000, random_state=graine),
+                       {"modele__C": C + [100], "modele__l1_ratio": [0.2, 0.5, 0.8]}),
         "acp_logistique": (lisse, ("acp", LogisticRegression(penalty="l2", C=1.0, max_iter=5000)),
-                           {"acp__n_components": [5, 8, 15]}),
+                           {"acp__n_components": [5, 8, 15, 30]}),
         "cart": (arbres, DecisionTreeClassifier(min_samples_leaf=50, random_state=graine),
                  {"modele__min_samples_leaf": [20, 50, 100], "modele__ccp_alpha": "chemin"}),
         "bagging": (arbres, BaggingClassifier(DecisionTreeClassifier(), n_estimators=300, n_jobs=-1,
                                               random_state=graine),
-                    {"modele__max_samples": [0.5, 1.0]}),
+                    {"modele__max_samples": [0.5, 1.0], "modele__estimator__min_samples_leaf": [1, 20]}),
         "foret": (arbres, RandomForestClassifier(n_estimators=300, max_features="sqrt", n_jobs=-1,
                                                  random_state=graine),
-                  {"modele__max_features": ["sqrt", 0.3], "modele__min_samples_leaf": [1, 5, 20]}),
-        "adaboost": (arbres, AdaBoostClassifier(n_estimators=100, random_state=graine),
-                     {"modele__n_estimators": [100, 300], "modele__learning_rate": [0.1, 0.5, 1.0]}),
+                  {"modele__max_features": ["sqrt", 0.3], "modele__min_samples_leaf": [1, 5, 20, 50]}),
+        # Arbre de base écrit explicitement (profondeur 1 = le défaut de scikit-learn) pour le régler au niveau 2.
+        "adaboost": (arbres, AdaBoostClassifier(DecisionTreeClassifier(max_depth=1), n_estimators=100,
+                                                random_state=graine),
+                     {"modele__n_estimators": [100, 300], "modele__learning_rate": [0.1, 0.5, 1.0],
+                      "modele__estimator__max_depth": [1, 2, 3]}),
         "gradient_boosting": (arbres, HistGradientBoostingClassifier(random_state=graine),
                               {"modele__learning_rate": [0.03, 0.1], "modele__max_leaf_nodes": [15, 31],
-                               "modele__l2_regularization": [0.0, 1.0]}),
+                               "modele__l2_regularization": [0.0, 1.0, 10.0]}),
     }
 
 
