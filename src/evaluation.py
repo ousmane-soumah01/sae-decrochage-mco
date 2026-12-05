@@ -164,46 +164,103 @@ def appliquer_remplacements(tableau, remplacees):
     return t
 
 
-def appliquer_regle_du_passe(tableau, scores, annees_min, plis_gagnes_min, metrique="pr_auc"):
-    """Variables du passé (docs/decisions.md, « Variables du passé ») : gardées pour un modèle seulement
-    si elles le font mieux prédire que sans elles.
+def duel(scores_nouveau, scores_ancien, annees_min, plis_gagnes_min, metrique="pr_auc", plus_petit_mieux=False):
+    """La version nouvelle bat-elle l'ancienne ? Population « toutes », plis d'au moins annees_min années.
 
-    tableau : colonnes id, modele, niveau, passe, candidat, remplacee_par. Chaque expérience avec passé
-    est comparée à l'expérience sans passé du même modèle, au même niveau, non remplacée, sur les plis
-    d'au moins annees_min années (population « toutes ») : passé gardé si le gain moyen est positif et
-    si le passé gagne au moins plis_gagnes_min plis. Gardé : l'expérience sans passé est remplacée par
-    celle avec passé (remplacee_par, plus candidate). Sinon : l'expérience avec passé n'est pas
-    candidate. Sans expérience de comparaison : pas candidate. Plusieurs : erreur.
-    Ajoute : compare_a, gain_du_passe, plis_gagnes_par_le_passe, passe_garde.
+    Gagne si le gain moyen est positif et si elle gagne au moins plis_gagnes_min plis (gain = nouveau -
+    ancien, ou ancien - nouveau quand une mesure plus petite est meilleure, comme le Brier).
+    Renvoie un dict : gain_moyen, plis_gagnes, plis_comptes, gagne.
+    """
+    def plis(s):
+        s = s[(s["population"] == "toutes") & (s["annees_entrainement"] >= annees_min)]
+        return s.set_index("pli")[metrique]
+    n, a = plis(scores_nouveau), plis(scores_ancien)
+    if list(n.index) != list(a.index):
+        raise ValueError("Les deux versions ne sont pas évaluées sur les mêmes plis.")
+    gain = (a - n) if plus_petit_mieux else (n - a)
+    gagnes = int((gain > 0).sum())
+    return {"gain_moyen": float(gain.mean()), "plis_gagnes": gagnes, "plis_comptes": len(gain),
+            "gagne": bool(gain.mean() > 0 and gagnes >= plis_gagnes_min)}
+
+
+# Les étapes de la chaîne : (nom, version suivante à partir de (niveau, passe, platt), mesure, plus petit = mieux).
+ETAPES_DE_LA_CHAINE = [
+    ("niveau 2", lambda v: (2, v[1], v[2]) if v[0] == 1 else None, "pr_auc", False),
+    ("passé", lambda v: (v[0], True, v[2]) if not v[1] else None, "pr_auc", False),
+    ("Platt", lambda v: (v[0], v[1], True) if not v[2] else None, "brier", True),
+]
+
+
+def chaine_des_duels(tableau, scores, annees_min, plis_gagnes_min):
+    """Une version par modèle (docs/decisions.md, « Choix du modèle : chaîne des duels… »).
+
+    tableau : colonnes id, modele, niveau, passe, platt, candidat, remplacee_par (et, si elle existe,
+    code_modifie_non_commite : ces expériences n'entrent pas dans la chaîne). Pour chaque modèle, on part
+    du niveau 1 sans passé ni Platt, puis : niveau 2 (PR-AUC), passé (PR-AUC), Platt (Brier) ; une
+    version ne remplace la précédente que si elle gagne le duel (src.evaluation.duel). Le bout de la
+    chaîne est la seule version qui peut rester candidate ; toutes les autres versions du modèle sont
+    remplacées par lui. Une étape sans expérience à la version atteinte, alors qu'elle a été essayée
+    ailleurs pour ce modèle, ou une étape Platt jamais essayée sur une version candidate (bat la règle
+    naïve), est notée dans etape_manquante.
+    Ajoute : duel_contre, duel_mesure, duel_gain, duel_plis_gagnes, duel_gagne (sur la version
+    challengeuse), bout_de_chaine, etape_manquante (sur le bout). Plusieurs expériences pour une même
+    version : erreur.
     """
     t = tableau.copy()
-    for c in ("compare_a", "gain_du_passe", "plis_gagnes_par_le_passe", "passe_garde"):
+    for c in ("duel_contre", "duel_mesure", "duel_gain", "duel_plis_gagnes", "duel_gagne", "etape_manquante"):
         t[c] = None
+    t["bout_de_chaine"] = False
+    modifie = t["code_modifie_non_commite"].astype(str) == "True" if "code_modifie_non_commite" in t else False
+    valides = t[t["remplacee_par"].isna() & ~modifie]
+    for modele, g in valides.groupby("modele"):
+        cle = list(zip(g["niveau"].astype(int), g["passe"].astype(bool), g["platt"].astype(bool)))
+        if len(set(cle)) < len(cle):
+            raise ValueError(f"{modele} : plusieurs expériences pour une même version {cle}.")
+        versions = dict(zip(cle, g.index))
+        actuelle = (1, False, False) if (1, False, False) in versions else min(versions)
+        manque = []
+        for nom, suivante, mesure, plus_petit in ETAPES_DE_LA_CHAINE:
+            cible = suivante(actuelle)
+            if cible is None:
+                continue
+            if cible not in versions:
+                essayee = any((nom == "niveau 2" and v[0] == 2) or (nom == "passé" and v[1])
+                              or (nom == "Platt" and v[2]) for v in versions)
+                if essayee or (nom == "Platt" and bool(t.at[versions[actuelle], "candidat"])):
+                    manque.append(f"{nom} (version {cible})")
+                continue
+            i, j = versions[cible], versions[actuelle]
+            r = duel(scores[scores["id"] == t.at[i, "id"]], scores[scores["id"] == t.at[j, "id"]],
+                     annees_min, plis_gagnes_min, mesure, plus_petit)
+            t.at[i, "duel_contre"], t.at[i, "duel_mesure"] = t.at[j, "id"], mesure
+            t.at[i, "duel_gain"], t.at[i, "duel_plis_gagnes"], t.at[i, "duel_gagne"] = (
+                r["gain_moyen"], r["plis_gagnes"], r["gagne"])
+            if r["gagne"]:
+                actuelle = cible
+        bout = versions[actuelle]
+        t.at[bout, "bout_de_chaine"] = True
+        t.at[bout, "etape_manquante"] = " ; ".join(manque) or None
+        for i in g.index:
+            if i != bout:
+                t.at[i, "remplacee_par"], t.at[i, "candidat"] = t.at[bout, "id"], False
+    t.loc[~t["bout_de_chaine"], "candidat"] = False
+    return t
 
-    def plis(id_):
-        s = scores[(scores["id"] == id_) & (scores["population"] == "toutes") & (scores["annees_entrainement"] >= annees_min)]
-        return s.set_index("pli")[metrique]
 
-    sans_passe = t[~t["passe"].astype(bool) & t["remplacee_par"].isna()]
-    for i in t.index[t["passe"].astype(bool)]:
-        paire = sans_passe[(sans_passe["modele"] == t.at[i, "modele"]) & (sans_passe["niveau"] == t.at[i, "niveau"])]
-        if len(paire) > 1:
-            raise ValueError(f"{t.at[i, 'id']} : plusieurs expériences sans passé à comparer : {paire['id'].tolist()}")
-        if not len(paire):
-            t.at[i, "candidat"] = False
-            continue
-        j = paire.index[0]
-        avec, sans = plis(t.at[i, "id"]), plis(t.at[j, "id"])
-        if list(avec.index) != list(sans.index):
-            raise ValueError(f"{t.at[i, 'id']} et {t.at[j, 'id']} ne sont pas évaluées sur les mêmes plis.")
-        gain = avec - sans
-        garde = bool(gain.mean() > 0 and int((gain > 0).sum()) >= plis_gagnes_min)
-        t.at[i, "compare_a"], t.at[i, "passe_garde"] = t.at[j, "id"], garde
-        t.at[i, "gain_du_passe"], t.at[i, "plis_gagnes_par_le_passe"] = float(gain.mean()), int((gain > 0).sum())
-        if garde:
-            t.at[j, "remplacee_par"], t.at[j, "candidat"] = t.at[i, "id"], False
-        else:
-            t.at[i, "candidat"] = False
+def condition_brier(tableau, scores, annees_min, plis_gagnes_min, hasard="E001"):
+    """Un candidat doit aussi annoncer de meilleures probabilités que le hasard : Brier plus petit que
+    celui du hasard (expérience hasard) en moyenne sur les plis d'au moins annees_min années et sur au
+    moins plis_gagnes_min d'entre eux. Ajoute brier_gain_sur_hasard, brier_plis_bat_hasard,
+    brier_bat_hasard ; un candidat qui échoue n'est plus candidat."""
+    t = tableau.copy()
+    for c in ("brier_gain_sur_hasard", "brier_plis_bat_hasard", "brier_bat_hasard"):
+        t[c] = None
+    s_hasard = scores[scores["id"] == hasard]
+    for i in t.index[t["candidat"].astype(bool)]:
+        r = duel(scores[scores["id"] == t.at[i, "id"]], s_hasard, annees_min, plis_gagnes_min, "brier", True)
+        t.at[i, "brier_gain_sur_hasard"], t.at[i, "brier_plis_bat_hasard"] = r["gain_moyen"], r["plis_gagnes"]
+        t.at[i, "brier_bat_hasard"] = r["gagne"]
+        t.at[i, "candidat"] = r["gagne"]
     return t
 
 

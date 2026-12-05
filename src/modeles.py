@@ -23,12 +23,15 @@ Règles (docs/decisions.md : « Cases vides », « Variables », plan des modèl
     l'entraînement du pli seulement ; y n'est jamais lu par une préparation ;
   - niveau 1 : réglages fixes ; niveau 2 : grille fixée avant tout résultat, réglages choisis
     par une validation croisée par année faite à l'intérieur de l'entraînement du pli (validation
-    croisée imbriquée) ; un pli de moins de annees_min années d'entraînement garde le niveau 1.
+    croisée imbriquée) ; un pli de moins de annees_min années d'entraînement garde le niveau 1 ;
+  - calibration de Platt (option) : a et b appris sur des prédictions hors échantillon de
+    l'entraînement du pli (validation croisée interne par année, réglages du pli fixés) ; l'ordre
+    des établissements ne change pas ; un entraînement d'une seule année garde le score brut.
 """
 
 import numpy as np
 import pandas as pd
-from scipy.special import logsumexp
+from scipy.special import expit, logsumexp
 from sklearn.base import BaseEstimator, ClassifierMixin, TransformerMixin, clone
 from sklearn.decomposition import PCA
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis, QuadraticDiscriminantAnalysis
@@ -365,11 +368,57 @@ def parametres_appris(pipeline):
     return {}
 
 
-def fabrique_predire(nom, niveau, graine, annees_min=3):
+class CalibrationPlatt:
+    """Calibration de Platt : p = 1 / (1 + exp(-(a x f(s) + b))), f(s) = logit(s), ou s pour un score
+    qui sort de [0 ; 1] (régression linéaire sur y). Fonction croissante (a > 0 attendu) : l'ordre ne
+    change pas. fit(scores hors échantillon, y) ; predict(scores) -> probabilités."""
+
+    def __init__(self, logit=True):
+        self.logit = logit
+
+    def _f(self, scores):
+        s = np.asarray(scores, dtype=float)
+        if self.logit:
+            # bornes : les plus petites valeurs représentables, pour qu'aucun score ne soit mis à égalité
+            s = np.clip(s, np.finfo(float).tiny, np.nextafter(1.0, 0.0))
+            s = np.log(s) - np.log1p(-s)
+        return s.reshape(-1, 1)
+
+    def fit(self, scores, y):
+        m = LogisticRegression(C=1e6, max_iter=1000).fit(self._f(scores), np.asarray(y))
+        self.a_, self.b_ = float(m.coef_[0, 0]), float(m.intercept_[0])
+        return self
+
+    def predict(self, scores):
+        return expit(self.a_ * self._f(scores)[:, 0] + self.b_)
+
+
+def apprendre_platt(nom, graine, entrainement, reglages=None):
+    """Platt appris sur l'entraînement seul : prédictions hors échantillon par validation croisée
+    interne par année (chaque année prédite par un modèle appris sur les années d'avant, mêmes
+    réglages). Renvoie (CalibrationPlatt, lignes hors échantillon), ou (None, 0) si l'entraînement
+    n'a qu'une année."""
+    entrainement = entrainement.reset_index(drop=True)
+    plis = plis_par_annee(entrainement["t"].to_numpy())
+    if not plis:
+        return None, 0
+    scores, y = [], []
+    for i_e, i_v in plis:
+        e, v = entrainement.iloc[i_e], entrainement.iloc[i_v]
+        pipe = construire(nom, graine).set_params(**(reglages or {})).fit(e, e["y"])
+        scores.append(probabilites(pipe, v))
+        y.append(v["y"].to_numpy())
+    scores, y = np.concatenate(scores), np.concatenate(y)
+    return CalibrationPlatt(logit=nom != "regression_lineaire").fit(scores, y), len(y)
+
+
+def fabrique_predire(nom, niveau, graine, annees_min=3, platt=False):
     """Fonction predire(entrainement, validation) pour src.evaluation.evaluer_par_pli.
 
     Niveau 2 : réglages choisis dans l'entraînement du pli s'il a au moins annees_min années,
     sinon ceux du niveau 1 (pas assez d'années pour une validation croisée interne).
+    platt : les probabilités sont calibrées (apprendre_platt, sur l'entraînement du pli seulement,
+    avec les réglages retenus pour le pli) ; entraînement d'une seule année : score brut.
     """
     if niveau not in (1, 2):
         raise ValueError("niveau : 1 ou 2")
@@ -386,6 +435,15 @@ def fabrique_predire(nom, niveau, graine, annees_min=3):
                 appris["reglages_choisis"] = "niveau 1 (moins de {} années d'entraînement)".format(annees_min)
         pipe.fit(entrainement, entrainement["y"])
         appris.update(parametres_appris(pipe))
-        return probabilites(pipe, validation), appris
+        p = probabilites(pipe, validation)
+        if platt:
+            reglages = appris["reglages_choisis"] if isinstance(appris.get("reglages_choisis"), dict) else {}
+            calibration, n = apprendre_platt(nom, graine, entrainement, reglages)
+            if calibration is None:
+                appris["platt"] = "entraînement d'une seule année : score brut"
+            else:
+                appris["platt"] = {"a": calibration.a_, "b": calibration.b_, "lignes_hors_echantillon": n}
+                p = calibration.predict(p)
+        return p, appris
 
     return predire

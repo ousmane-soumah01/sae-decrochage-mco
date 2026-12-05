@@ -5,12 +5,15 @@ Lancement, depuis la racine du dépôt (après scripts/08_references.py) :
     python scripts/10_modeles.py --famille parametriques --niveau 2
     python scripts/10_modeles.py --modele tous --niveau 1
     python scripts/10_modeles.py --modele lasso --niveau 1 --passe
+    python scripts/10_modeles.py --modele lda_retrecissement --niveau 1 --passe --platt
     python scripts/10_modeles.py --tableau          (refaire le tableau sans lancer de modèle)
 Modèles, préparations et grilles : src/modeles.py (plan validé le 20/11/2026).
 Sans --passe, les 4 variables du passé (src.variables.VARIABLES_DU_PASSE) sont retirées avant
 d'apprendre : le modèle voit les mêmes variables qu'avant leur ajout à la table. Avec --passe, il les
-utilise ; « passe » est noté dans les réglages du journal et dans le libellé du tableau. Le passé n'est
-gardé pour un modèle que s'il bat le même modèle sans lui (src.evaluation.appliquer_regle_du_passe).
+utilise ; « passe » est noté dans les réglages du journal et dans le libellé du tableau. Avec --platt,
+les probabilités sont calibrées (src.modeles.apprendre_platt, sur l'entraînement du pli seulement).
+Une version par modèle : chaîne des duels niveau 2, passé, Platt (src.evaluation.chaine_des_duels),
+puis le Brier doit battre le hasard (src.evaluation.condition_brier).
 
 Pour chaque modèle (validation croisée par année, entraînement seulement, test jamais lu) :
   - une expérience dans le journal (E003, E004…) : scores de validation et d'entraînement pli par
@@ -58,8 +61,8 @@ import pandas as pd  # noqa: E402
 from src.config import charger_config, chemin_donnees, racine_projet  # noqa: E402
 from src.decoupage import plis_par_annee  # noqa: E402
 from src.evaluation import (FICHIER_JOURNAL, FICHIER_SCORES, ajouter_au_journal, bat_la_regle_naive,  # noqa: E402
-                            appliquer_regle_du_passe, appliquer_remplacements, choisir_modele_final, empreinte,
-                            evaluer_par_pli, resumer, version_du_code)
+                            appliquer_remplacements, chaine_des_duels, choisir_modele_final, condition_brier,
+                            empreinte, evaluer_par_pli, resumer, version_du_code)
 from src.modeles import ajouter_annee_avant, catalogue, construire, fabrique_predire  # noqa: E402
 from src.variables import VARIABLES_DU_PASSE  # noqa: E402
 
@@ -79,15 +82,16 @@ def prochain_id(journal):
     return f"E{max(numeros) + 1:03d}"
 
 
-def deja_fait(journal, modele, niveau, commit, modifie, empreinte_table, passe=False):
-    """Même modèle, même niveau, même choix du passé, même code commité, même table : on ne recalcule pas."""
+def deja_fait(journal, modele, niveau, commit, modifie, empreinte_table, passe=False, platt=False):
+    """Même modèle, même niveau, même choix du passé et de Platt, même code commité, même table :
+    on ne recalcule pas."""
     if modifie or not len(journal):
         return None
     j = journal[(journal["modele"] == modele) & (journal["commit"] == commit)
                 & (journal["empreinte_table"] == empreinte_table)
                 & (journal["code_modifie_non_commite"].astype(str) == "False")]
-    j = j[j["reglages"].map(lambda r: (json.loads(r).get("niveau"), json.loads(r).get("passe", False)))
-          == (niveau, passe)]
+    j = j[j["reglages"].map(lambda r: (json.loads(r).get("niveau"), json.loads(r).get("passe", False),
+                                       json.loads(r).get("platt", False))) == (niveau, passe, platt)]
     return j["id"].iloc[0] if len(j) else None
 
 
@@ -219,6 +223,7 @@ def main():
     choix.add_argument("--tableau", action="store_true", help="refaire seulement le tableau, sans lancer de modèle")
     parser.add_argument("--niveau", type=int, choices=[1, 2])
     parser.add_argument("--passe", action="store_true", help="utiliser les 4 variables du passé")
+    parser.add_argument("--platt", action="store_true", help="calibrer les probabilités (Platt)")
     parser.add_argument("--sortie", help="dossier des résultats (défaut : resultats/06_modeles)")
     args = parser.parse_args()
     if not args.tableau and args.niveau is None:
@@ -251,7 +256,8 @@ def main():
     commit, modifie = version_du_code(racine)
     signature = empreinte(chemin_table)
     print(f"Entraînement : {len(entrainement)} lignes, {len(plis)} plis ; niveau {args.niveau}"
-          f"{' ; avec les variables du passé' if args.passe else ''} ; code {commit}"
+          f"{' ; avec les variables du passé' if args.passe else ''}{' ; calibration de Platt' if args.platt else ''}"
+          f" ; code {commit}"
           f"{' (modifié, non commité : essai, ne compte pas pour le choix)' if modifie else ''}")
 
     def lire(fichier):
@@ -263,22 +269,24 @@ def main():
 
     for nom in noms:
         journal = lire(FICHIER_JOURNAL)
-        fait = deja_fait(journal, nom, args.niveau, commit, modifie, signature, args.passe)
+        fait = deja_fait(journal, nom, args.niveau, commit, modifie, signature, args.passe, args.platt)
         if fait:
-            print(f"{nom} (niveau {args.niveau}{', passé' if args.passe else ''}) : déjà fait ({fait}),"
+            print(f"{nom} (niveau {args.niveau}{', passé' if args.passe else ''}{', Platt' if args.platt else ''}) :"
+                  f" déjà fait ({fait}),"
                   f" ni recalculé ni remplacé")
             continue
         id_ = prochain_id(pd.concat([journal, pd.read_csv(journal_officiel / FICHIER_JOURNAL, dtype={"id": str})]))
         debut = time.time()
         with warnings.catch_warnings(record=True) as avertissements:
             warnings.simplefilter("always")
-            predire = fabrique_predire(nom, args.niveau, graine, d["annees_min_choix_modele"])
+            predire = fabrique_predire(nom, args.niveau, graine, d["annees_min_choix_modele"], platt=args.platt)
             scores, parametres = evaluer_par_pli(entrainement, plis, predire, entrainement_aussi=True)
         duree = time.time() - debut
         preparation = catalogue(graine)[nom][0]
         experience = {"id": id_, "date": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "commit": commit,
                       "code_modifie_non_commite": modifie, "empreinte_table": signature, "modele": nom,
                       "reglages": json.dumps({"niveau": args.niveau, **({"passe": True} if args.passe else {}),
+                                              **({"platt": True} if args.platt else {}),
                                               **reglages_niveau_1(nom, graine)}, default=str),
                       "preparation": preparation, "graine": graine,
                       **{k: round(v, 4) for k, v in resumer(scores, d["annees_min_choix_modele"]).items()},
@@ -307,25 +315,32 @@ def main():
             reglages = json.loads(x["reglages"])
             niveau = reglages.pop("niveau")
             passe = bool(reglages.pop("passe", False))
+            platt = bool(reglages.pop("platt", False))
             if niveau == 2:
                 choisis = json.loads((dossier / "parametres" / f"{x['id']}.json").read_text(encoding="utf-8"))
                 reglages = {"choisis dans le dernier pli": choisis[-1].get("reglages_choisis")}
             modifie = str(x["code_modifie_non_commite"]) == "True"
             diag = diagnostic(x["id"], tous_scores, references, d["annees_min_choix_modele"], d["plis_gagnes_min"])
             lignes.append({"id": x["id"], "modele": x["modele"], "famille": famille.get(x["modele"]), "niveau": niveau,
-                           "passe": passe,
-                           "libelle": f"{x['modele']} · niveau {niveau}{' · avec passé' if passe else ''} · "
+                           "passe": passe, "platt": platt,
+                           "libelle": f"{x['modele']} · niveau {niveau}{' · avec passé' if passe else ''}"
+                                      f"{' · Platt' if platt else ''} · "
                                       f"{json.dumps(reglages, ensure_ascii=False) if reglages else 'réglages par défaut'}",
                            "commit": x["commit"], "code_modifie_non_commite": modifie, **diag,
                            "candidat": bool(diag["bat_regle_naive"] and not modifie)})
         tableau = appliquer_remplacements(pd.DataFrame(lignes), config["choix_modele"]["remplacees"])
-        tableau = appliquer_regle_du_passe(tableau, tous_scores, d["annees_min_choix_modele"], d["plis_gagnes_min"])
+        tableau = chaine_des_duels(tableau, tous_scores, d["annees_min_choix_modele"], d["plis_gagnes_min"])
+        tableau = condition_brier(tableau, tous_scores, d["annees_min_choix_modele"], d["plis_gagnes_min"])
         tableau, final = choisir_modele_final(tableau, tous_scores, d["annees_min_choix_modele"],
                                               config["choix_modele"]["ecart_types_proche"],
                                               config["choix_modele"]["simplicite"])
         tableau.round(4).to_csv(tableaux / "diagnostic_modeles.csv", index=False)
         print(f"\nTableau de tous les modèles : {tableaux / 'diagnostic_modeles.csv'} ; figures : {figures}")
-        print(f"Candidats (battent la règle naïve, code commité) : {int(tableau['candidat'].sum())} sur {len(tableau)}"
+        manques = tableau[tableau["etape_manquante"].notna()]
+        for _, x in manques.iterrows():
+            print(f"Étape manquante, {x['modele']} (bout de chaîne {x['id']}) : {x['etape_manquante']}")
+        print(f"Candidats (bout de chaîne, battent la règle naïve et le hasard au Brier, code commité) : "
+              f"{int(tableau['candidat'].sum())} sur {len(tableau)}"
               f" ; modèle final provisoire : {final or 'aucun'} (le choix se fige quand tous les modèles sont faits)")
 
 

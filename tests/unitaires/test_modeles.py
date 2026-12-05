@@ -5,7 +5,8 @@ import pandas as pd
 import pytest
 
 from src.cases_vides import CAPACITES
-from src.modeles import (AVANT, RATIOS, VALEUR_HORS_PLAGE, NoyauParzen, PreparationArbres, PreparationLisse,
+from src.modeles import (AVANT, RATIOS, VALEUR_HORS_PLAGE, CalibrationPlatt, NoyauParzen, PreparationArbres,
+                         PreparationLisse, apprendre_platt,
                          catalogue, choisir_reglages, construire, fabrique_predire, groupes_de_variables)
 from src.variables import QUANTITES_MCO, RETIREES_DES_MODELES, VARIABLES_DU_PASSE
 
@@ -231,3 +232,29 @@ def test_passe_sans_information_au_pli_1_ne_change_rien_en_validation():
         val.drop(columns=VARIABLES_DU_PASSE))[:, 1]
     # liblinear : des colonnes constantes en plus changent un peu le chemin de l'optimisation, pas le modèle
     assert np.allclose(avec, sans, rtol=1e-2, atol=1e-6)
+
+
+def test_platt_garde_l_ordre_et_recale_la_moyenne():
+    r = np.random.default_rng(0)
+    s = r.uniform(0.001, 0.999, 2000)
+    y = (r.random(2000) < 0.05 + 0.1 * (s > 0.9)).astype(int)        # scores bien rangés, beaucoup trop hauts
+    c = CalibrationPlatt().fit(s, y)
+    p = c.predict(s)
+    assert c.a_ > 0 and np.array_equal(np.argsort(p, kind="stable"), np.argsort(s, kind="stable"))
+    assert abs(p.mean() - y.mean()) < 0.01 and p.max() < 0.5
+    lineaire = CalibrationPlatt(logit=False).fit(np.r_[s, -0.2], np.r_[y, 0])  # score hors de [0 ; 1] accepté
+    assert np.isfinite(lineaire.predict([-0.5, 1.5])).all()
+
+
+def test_platt_appris_sur_l_entrainement_seul():
+    entr = table_synthetique()
+    c, n = apprendre_platt("lasso", 42, entr)
+    assert n == 180 and c.a_ > 0                                   # 2014, 2015, 2016 prédites hors échantillon
+    assert apprendre_platt("lasso", 42, table_synthetique(annees=(2013,)))[0] is None
+    val = table_synthetique(30, annees=(2017,), graine=4).drop(columns=["y", "classe"])   # y jamais lu
+    brut, _ = fabrique_predire("lasso", 1, 42)(entr, val)
+    p, appris = fabrique_predire("lasso", 1, 42, platt=True)(entr, val)
+    assert appris["platt"]["lignes_hors_echantillon"] == 180
+    assert np.array_equal(np.argsort(p, kind="stable"), np.argsort(brut, kind="stable"))
+    p1, appris1 = fabrique_predire("lasso", 1, 42, platt=True)(table_synthetique(annees=(2013,)), val)
+    assert isinstance(appris1["platt"], str)                       # une seule année : score brut

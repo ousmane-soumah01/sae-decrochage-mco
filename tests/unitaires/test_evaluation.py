@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.evaluation import (ajouter_au_journal, appliquer_regle_du_passe, appliquer_remplacements, bat_la_regle_naive, choisir_modele_final, evaluer_par_pli, resumer,
+from src.evaluation import (ajouter_au_journal, appliquer_remplacements, chaine_des_duels, condition_brier, duel, bat_la_regle_naive, choisir_modele_final, evaluer_par_pli, resumer,
                             scores, tres_proche)
 
 pytestmark = pytest.mark.unitaire
@@ -191,20 +191,56 @@ def test_une_experience_refaite_n_est_plus_candidate():
         appliquer_remplacements(tableau, {"E1": "E3"})
 
 
-def test_regle_du_passe_garde_ou_retire():
-    # lasso : le passé gagne 4 plis sur 5 -> gardé, E1 remplacée par E2. parzen : 2 plis -> E4 pas candidate.
-    # ridge niveau 2 avec passé sans expérience de comparaison -> pas candidate. E0 (remplacée) ignorée.
-    scores = pd.concat([plis_choix("E0", [0.9] * 5), plis_choix("E1", [0.20] * 5),
-                        plis_choix("E2", [0.25, 0.25, 0.25, 0.25, 0.19]),
-                        plis_choix("E3", [0.20] * 5), plis_choix("E4", [0.25, 0.25, 0.1, 0.1, 0.1]),
-                        plis_choix("E5", [0.3] * 5)])
-    tableau = pd.DataFrame({"id": ["E0", "E1", "E2", "E3", "E4", "E5"],
-                            "modele": ["lasso", "lasso", "lasso", "parzen", "parzen", "ridge"],
-                            "niveau": [1, 1, 1, 1, 1, 2], "passe": [False, False, True, False, True, True],
-                            "candidat": True, "remplacee_par": ["E1", None, None, None, None, None]})
-    t = appliquer_regle_du_passe(tableau, scores, 3, 4).set_index("id")
-    assert t["candidat"].to_dict() == {"E0": True, "E1": False, "E2": True, "E3": True, "E4": False, "E5": False}
-    assert t.at["E1", "remplacee_par"] == "E2" and t.at["E2", "compare_a"] == "E1"
-    assert t.at["E2", "passe_garde"] and t.at["E2", "plis_gagnes_par_le_passe"] == 4
-    assert t.at["E2", "gain_du_passe"] == pytest.approx(0.038)
-    assert t.at["E4", "passe_garde"] is False and t.at["E5", "compare_a"] is None
+def plis_brier(id_, pr, brier):
+    """Scores de 5 plis comptés avec la PR-AUC et le Brier."""
+    return plis_choix(id_, pr).assign(brier=brier)
+
+
+def test_duel_sur_une_mesure_ou_plus_petit_est_mieux():
+    a, b = plis_brier("A", [0.2] * 5, [0.05] * 5), plis_brier("B", [0.2] * 5, [0.04, 0.04, 0.04, 0.04, 0.06])
+    r = duel(b, a, 3, 4, "brier", plus_petit_mieux=True)
+    assert r["gagne"] and r["plis_gagnes"] == 4 and r["gain_moyen"] == pytest.approx(0.006)
+    assert not duel(a, b, 3, 4, "brier", plus_petit_mieux=True)["gagne"]
+    assert not duel(a, a, 3, 4)["gagne"]                         # égalité : l'ancienne version reste
+
+
+def test_chaine_des_duels():
+    # lasso : niveau 2 battu (2 plis) ; passé gagnant au niveau 1 ; Platt gagnant au Brier -> bout E4.
+    # foret : niveau 2 battu, passé testé seulement au niveau 2 -> bout E5 (niveau 1), étape manquante.
+    # cart : pas candidat, jamais de Platt -> aucune étape manquante signalée. E0 : remplacée avant.
+    pr_base, brier = [0.20] * 5, [0.05] * 5
+    scores = pd.concat([
+        plis_brier("E0", [0.9] * 5, brier), plis_brier("E1", pr_base, brier),
+        plis_brier("E2", [0.25, 0.25, 0.1, 0.1, 0.1], brier),
+        plis_brier("E3", [0.25, 0.25, 0.25, 0.25, 0.19], brier),
+        plis_brier("E4", [0.25, 0.25, 0.25, 0.25, 0.19], [0.04] * 5),
+        plis_brier("E5", pr_base, brier), plis_brier("E6", [0.19] * 5, brier), plis_brier("E7", [0.3] * 5, brier),
+        plis_brier("E8", [0.1] * 5, brier)])
+    tableau = pd.DataFrame({
+        "id": [f"E{i}" for i in range(9)],
+        "modele": ["lasso"] * 5 + ["foret"] * 3 + ["cart"],
+        "niveau": [1, 1, 2, 1, 1, 1, 2, 2, 1], "passe": [False, False, False, True, True, False, False, True, False],
+        "platt": [False, False, False, False, True, False, False, False, False],
+        "candidat": [True] * 8 + [False], "remplacee_par": ["E1"] + [None] * 8})
+    t = chaine_des_duels(tableau, scores, 3, 4).set_index("id")
+    assert t[t["bout_de_chaine"]].index.tolist() == ["E4", "E5", "E8"]
+    assert t["candidat"][t["candidat"]].index.tolist() == ["E4", "E5"]
+    assert t.at["E1", "remplacee_par"] == "E4" and t.at["E2", "remplacee_par"] == "E4"
+    assert t.at["E0", "remplacee_par"] == "E1"                   # remplacement d'avant gardé
+    assert t.at["E2", "duel_gagne"] is False and t.at["E3", "duel_contre"] == "E1" and t.at["E3", "duel_gagne"]
+    assert t.at["E4", "duel_mesure"] == "brier" and t.at["E4", "duel_contre"] == "E3"
+    assert "passé" in t.at["E5", "etape_manquante"] and "Platt" in t.at["E5", "etape_manquante"]
+    assert t.at["E7", "remplacee_par"] == "E5" and t.at["E8", "etape_manquante"] is None
+    double = pd.concat([tableau, tableau.iloc[[1]].assign(id="E9")])
+    with pytest.raises(ValueError, match="plusieurs"):
+        chaine_des_duels(double, pd.concat([scores, plis_brier("E9", pr_base, brier)]), 3, 4)
+
+
+def test_condition_brier_contre_le_hasard():
+    scores = pd.concat([plis_brier("E001", [0.05] * 5, [0.050] * 5), plis_brier("A", [0.2] * 5, [0.047] * 5),
+                        plis_brier("B", [0.2] * 5, [0.049, 0.049, 0.049, 0.051, 0.051]),
+                        plis_brier("C", [0.2] * 5, [0.09] * 5)])
+    tableau = pd.DataFrame({"id": ["A", "B", "C"], "candidat": [True, True, True]})
+    t = condition_brier(tableau, scores, 3, 4).set_index("id")
+    assert t["candidat"].to_dict() == {"A": True, "B": False, "C": False}
+    assert t.at["B", "brier_plis_bat_hasard"] == 3 and t.at["A", "brier_gain_sur_hasard"] == pytest.approx(0.003)
