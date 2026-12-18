@@ -1,7 +1,9 @@
 """Tests des analyses d'après le test (src/apres_test.py), sur données fictives."""
 import pandas as pd
+import pytest
 
-from src.apres_test import courbe_de_gain, groupes_d_erreur, longueur_pour_trouver, matrice_de_confusion, ordre_de_risque
+from src.apres_test import (comparer_journaux, courbe_de_gain, etapes_du_journal, groupes_d_erreur,
+                            longueur_pour_trouver, matrice_de_confusion, ordre_de_risque)
 
 
 def lignes():
@@ -35,3 +37,29 @@ def test_courbe_de_gain():
     c = courbe_de_gain(lignes(), "p")
     assert c["part_trouvee"].tolist() == [1 / 3, 1 / 3, 2 / 3, 2 / 3, 2 / 3, 1.0]
     assert c["part_signalee"].iloc[-1] == 1.0
+
+
+def journal(lignes):
+    return pd.DataFrame([{"id": i, "modele": m, "reglages": r, "pr_auc_5_plis": p, "roc_auc_5_plis": 0.7,
+                          "brier_5_plis": 0.05} for i, m, r, p in lignes])
+
+
+def test_etapes_du_journal_retire_references_et_remplacees():
+    j = journal([("E001", "hasard", '{"niveau": 1}', 0.05), ("E003", "lda", '{"niveau": 1}', 0.18),
+                 ("E004", "lda", '{"niveau": 1, "passe": true, "platt": true}', 0.20),
+                 ("E005", "lda", '{"niveau": 1, "passe": true, "platt": true}', 0.21)])
+    e = etapes_du_journal(j, {"E004": "E005"})
+    assert e["id"].tolist() == ["E003", "E005"]
+    assert e[["passe", "platt"]].values.tolist() == [[False, False], [True, True]]
+    with pytest.raises(ValueError, match="même étape"):
+        etapes_du_journal(j)
+
+
+def test_comparer_journaux_statuts():
+    projet = etapes_du_journal(journal([("E003", "lda", '{"niveau": 1}', 0.18),
+                                        ("E004", "knn", '{"niveau": 1}', 0.14)]))
+    reprise = etapes_du_journal(journal([("E003", "lda", '{"niveau": 1}', 0.18),
+                                         ("E004", "knn", '{"niveau": 1}', 0.15),
+                                         ("E005", "lda", '{"niveau": 1, "passe": true}', 0.22)]))
+    c = comparer_journaux(projet, reprise).set_index(["modele", "passe"])["statut"]
+    assert c.to_dict() == {("knn", False): "différente", ("lda", False): "identique", ("lda", True): "nouvelle"}

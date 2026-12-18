@@ -137,6 +137,7 @@ Après le test, pour information (relit les probabilités enregistrées, ne rela
 
 ```bash
 python scripts/13_apres_test.py      # matrices de confusion, longueur de liste, profils des erreurs, variantes
+python scripts/14_reprise_depuis_zero.py --reprise <dossier>   # reprise depuis zéro comparée au projet (validation)
 ```
 
 ## La chaîne de traitement
