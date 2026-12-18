@@ -64,7 +64,7 @@ La PR-AUC, adaptée à une cible rare (5 % de y = 1), est la mesure principale.
 
 - **Le modèle repère réellement les établissements à risque.** Parmi les 10 % qu'il juge les plus à risque chaque année, 17,9 % décrochent, contre 5,1 % en moyenne : il trouve 50 des 143 décrochages, la taille seule 43, le hasard environ 14.
 - **La liste se règle selon l'usage.** Pour trouver la moitié des décrochages, il suffit de suivre 17,7 % des établissements ; pour les trois quarts, 35,7 %.
-- **Il bat nettement le hasard** : 3,4 fois sa PR-AUC ; l'écart (+0,122) a un intervalle à 95 % [0,088 ; 0,185] qui exclut 0.
+- **Il bat nettement le hasard** : 3,4 fois sa PR-AUC ; l'écart (+0,122) a un intervalle à 95 % [0,088 ; 0,184] qui exclut 0.
 - **Il bat aussi la taille seule** en 2023, en 2024 et sur les 15 définitions de la cible testées ; sur deux années de test, l'écart (+0,024) reste dans l'intervalle d'incertitude [−0,011 ; 0,069].
 - **Ce qu'il a appris** : les établissements repérés sont surtout petits, sans chirurgie ni urgences, avec des séjours longs, et ont déjà commencé à baisser. Les décrochages manqués touchent des établissements plus grands au passé calme : ils dépendent d'événements de l'année *t+1* absents de la SAE.
 - **La validation était plus haute que le test** (0,225 contre 0,174), comme annoncé avant le test : le modèle retenu est le meilleur de 77 essais. Au test, les 11 premiers candidats, dont E069, sont entre 0,174 et 0,192 : la limite tient aux données plus qu'au modèle.
@@ -150,7 +150,7 @@ Les modèles plus complexes n'apportent rien de visible sur la liste effectiveme
 | **Licence** | Licence Ouverte v2.0 (Etalab) |
 
 > [!NOTE]
-> Les données ne sont **pas** dans le dépôt. Leurs adresses et leurs empreintes md5 sont dans [`donnees/sources_donnees_brutes.csv`](donnees/sources_donnees_brutes.csv) : le premier script les télécharge et vérifie chaque archive. Les résultats ne contiennent que des tableaux agrégés.
+> Les données ne sont **pas** dans le dépôt. Leurs adresses et leurs empreintes md5 sont dans [`donnees/sources_donnees_brutes.csv`](donnees/sources_donnees_brutes.csv) : le premier script les télécharge et vérifie chaque archive. Aucune prédiction par établissement n'est publiée.
 
 ## Reproduire
 

@@ -19,3 +19,7 @@ matplotlib==3.10.7
 
 # Tests
 pytest==9.0.1
+
+# Notebook : exécution et export HTML
+ipykernel==7.3.0
+nbconvert==7.17.1
