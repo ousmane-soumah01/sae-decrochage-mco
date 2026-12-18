@@ -120,7 +120,13 @@ flowchart LR
 | *Règle naïve : la taille seule (E002)* | *0,1314* | *92* | *0,149* | *43* |
 | *Hasard (E001)* | *0,0537* | *≈ 38 (attendu)* | *0,051* | *≈ 14 (attendu)* |
 
-En validation, E069 est celui qui trouve le plus de décrochages (156 sur 383, 40,7 %). Au test, les 11 premiers sont entre 0,174 et 0,192 et trouvent entre 46 et 53 des 143 décrochages : des écarts de quelques établissements, plus petits que l'incertitude du test. Un modèle linéaire sans recherche de réglages fait jeu égal avec des ensembles d'arbres. Le modèle final, choisi en validation, ne change pas.
+**E069 a été choisi en validation, où il est premier à la fois en PR-AUC (0,2254) et en décrochages trouvés (156 sur 383, 40,7 %).** Au test, aucun candidat ne fait nettement mieux : les 11 premiers sont entre 0,174 et 0,192 et trouvent entre 46 et 53 des 143 décrochages.
+
+- Le bagging, qui a la plus haute PR-AUC au test (0,192), trouve **un** décrochage de plus qu'E069 ; le gradient boosting, deuxième (0,190), **un de moins**.
+- Ridge, Lasso et ElasticNet, avec une PR-AUC plus basse que ces deux derniers (0,180 à 0,182), trouvent davantage de décrochages (52 à 53).
+- Une PR-AUC plus haute ne donne donc pas forcément plus de décrochages trouvés : elle résume tout le classement, alors que la liste utilisée n'en garde que le haut.
+
+Les modèles plus complexes n'apportent rien de visible sur la liste effectivement utilisée. Le modèle final, linéaire et sans recherche de réglages, ne change pas.
 
 ## Robustesse
 
