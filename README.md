@@ -133,6 +133,12 @@ Chaque script dit, en tête de fichier, ce qu'il lit et ce qu'il produit.
 > [!WARNING]
 > `scripts/12_test.py` évalue le modèle final sur le test (2023-2024). Il a été lancé **une seule fois**, le 05/12/2026 ; il refuse désormais de tourner, car le test a déjà été lancé (`resultats/06_test/test_fait.json`). Il refuse aussi du code non commité ou un modèle qui ne correspond pas à son empreinte. Ses résultats sont dans `resultats/06_test/`, `resultats/07_equite_regions/` et `resultats/08_interpretation/`.
 
+Après le test, pour information (relit les probabilités enregistrées, ne relance pas le test) :
+
+```bash
+python scripts/13_apres_test.py      # matrices de confusion, longueur de liste, profils des erreurs, variantes
+```
+
 ## La chaîne de traitement
 
 ```mermaid
