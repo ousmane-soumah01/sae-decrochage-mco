@@ -96,7 +96,7 @@ def comptes_par_modele(d, ids, journal):
 
 
 def matrices(d):
-    """2. Matrices de confusion (liste des 10 %) d'E069 et de la règle naïve, et l'attendu du hasard."""
+    """2. Matrices de confusion (liste des 10 %) d'E069, du hasard (valeur attendue) et de la règle naïve."""
     lignes = []
     for quand, g in [*((str(a), g) for a, g in d.groupby("t")), ("2023-2024", d)]:
         for i in (FINAL, NAIVE):
@@ -112,15 +112,17 @@ def matrices(d):
 
 def figure_matrices(m, chemin):
     tout = m[m["annees"] == "2023-2024"].set_index("id")
-    fig, axes = plt.subplots(1, 2, figsize=(8.4, 3.6))
-    for ax, i, nom in ((axes[0], FINAL, f"{FINAL} (modèle final)"), (axes[1], NAIVE, "règle naïve (taille seule)")):
+    fig, axes = plt.subplots(1, 3, figsize=(12.6, 3.6))
+    matrices_montrees = ((FINAL, f"{FINAL} (modèle final)", ""), (f"{HASARD} (attendu)", "hasard (valeur attendue)", "≈ "),
+                         (NAIVE, "règle naïve (taille seule)", ""))
+    for k, (ax, (i, nom, approx)) in enumerate(zip(axes, matrices_montrees)):
         r = tout.loc[i]
         cases = np.array([[r["trouve"], r["rate"]], [r["fausse_alerte"], r["stable_reconnu"]]], dtype=float)
         ax.imshow(np.array([[1, 0], [0, 1]]), cmap=matplotlib.colors.ListedColormap(["#f6f5f1", "#dbe8f8"]))
         for (a, b), v in np.ndenumerate(cases):
-            ax.text(b, a, f"{int(v)}\n{LIBELLES[GROUPES[2 * a + b]]}", ha="center", va="center", fontsize=10)
+            ax.text(b, a, f"{approx}{v:.0f}\n{LIBELLES[GROUPES[2 * a + b]]}", ha="center", va="center", fontsize=10)
         ax.set_xticks([0, 1], ["signalé", "non signalé"])
-        ax.set_yticks([0, 1], ["décroche (y = 1)", "stable (y = 0)"])
+        ax.set_yticks([0, 1], ["décroche (y = 1)", "stable (y = 0)"] if k == 0 else [])
         ax.tick_params(colors=GRIS, labelsize=8, length=0)
         for cote in ax.spines.values():
             cote.set_visible(False)
