@@ -73,29 +73,6 @@ La PR-AUC, adaptée à une cible rare (5 % de y = 1), est la mesure principale.
   <img src="resultats/09_apres_test/figures/courbe_de_gain.png" width="62%" alt="Part des décrochages trouvés selon la longueur de la liste"/>
 </p>
 
-**Les 14 candidats au test, pour information**, dans l'ordre du choix (validation). Trouvés : décrochages parmi les 10 % jugés les plus à risque chaque année (sur 143).
-
-| Candidat | PR-AUC validation | PR-AUC test | Trouvés |
-|---|--:|--:|--:|
-| **E069 · LDA avec rétrécissement (modèle final)** | **0,2254** | **0,174** | **50** |
-| E046 · ElasticNet | 0,2199 | 0,180 | 52 |
-| E045 · Lasso | 0,2185 | 0,181 | 52 |
-| E044 · Ridge | 0,2180 | 0,182 | 53 |
-| E068 · LDA | 0,2165 | 0,181 | 52 |
-| E040 · régression linéaire | 0,2165 | 0,181 | 52 |
-| E041 · logistique | 0,2123 | 0,181 | 53 |
-| E050 · gradient boosting | 0,2009 | 0,190 | 49 |
-| E052 · bagging | 0,2007 | 0,192 | 51 |
-| E076 · forêt aléatoire | 0,1995 | 0,174 | 46 |
-| E077 · AdaBoost | 0,1911 | 0,176 | 47 |
-| E049 · ACP + Parzen | 0,1638 | 0,143 | 41 |
-| E073 · Parzen | 0,1619 | 0,116 | 35 |
-| E011 · ACP + k voisins | 0,1439 | 0,136 | 38 |
-| *Règle naïve : la taille seule (E002)* | *0,1314* | *0,149* | *43* |
-| *Hasard (E001)* | *0,0537* | *0,051* | *≈ 14 (attendu)* |
-
-Les 11 premiers sont entre 0,174 et 0,192 et trouvent entre 46 et 53 des 143 décrochages : des écarts de quelques établissements, plus petits que l'incertitude du test. Un modèle linéaire sans recherche de réglages fait jeu égal avec des ensembles d'arbres. Le modèle final, choisi en validation, ne change pas.
-
 > [!IMPORTANT]
 > Le modèle est un outil de repérage, pour resserrer une liste d'établissements à suivre, pas un outil de diagnostic. Bilan complet : [`docs/decisions.md`](docs/decisions.md), blocs « Bilan du test » et « Après le test, pour information ».
 
@@ -121,6 +98,29 @@ flowchart LR
 | Modèle final | le plus haut score ; parmi les modèles à moins d'un écart-type, le plus simple | idem, colonne `final` |
 | Réapprentissage | contrôlé sur le pli 7 avant enregistrement ; empreinte md5 du modèle | [`resultats/07_reapprentissage/`](resultats/07_reapprentissage/) |
 | Test | lancé une seule fois ; le script refuse un second lancement, du code non commité ou un modèle modifié | [`test_fait.json`](resultats/06_test/test_fait.json) |
+
+**Les 14 candidats, en validation et au test (pour information)**, dans l'ordre du choix. Trouvés : décrochages parmi les 10 % jugés les plus à risque chaque année, sur 383 en validation (5 années) et sur 143 au test (2 années).
+
+| Candidat | PR-AUC validation | Trouvés validation | PR-AUC test | Trouvés test |
+|---|--:|--:|--:|--:|
+| **E069 · LDA avec rétrécissement (modèle final)** | **0,2254** | **156** | **0,174** | **50** |
+| E046 · ElasticNet | 0,2199 | 141 | 0,180 | 52 |
+| E045 · Lasso | 0,2185 | 143 | 0,181 | 52 |
+| E044 · Ridge | 0,2180 | 139 | 0,182 | 53 |
+| E068 · LDA | 0,2165 | 148 | 0,181 | 52 |
+| E040 · régression linéaire | 0,2165 | 148 | 0,181 | 52 |
+| E041 · logistique | 0,2123 | 141 | 0,181 | 53 |
+| E050 · gradient boosting | 0,2009 | 151 | 0,190 | 49 |
+| E052 · bagging | 0,2007 | 140 | 0,192 | 51 |
+| E076 · forêt aléatoire | 0,1995 | 137 | 0,174 | 46 |
+| E077 · AdaBoost | 0,1911 | 143 | 0,176 | 47 |
+| E049 · ACP + Parzen | 0,1638 | 126 | 0,143 | 41 |
+| E073 · Parzen | 0,1619 | 131 | 0,116 | 35 |
+| E011 · ACP + k voisins | 0,1439 | 121 | 0,136 | 38 |
+| *Règle naïve : la taille seule (E002)* | *0,1314* | *92* | *0,149* | *43* |
+| *Hasard (E001)* | *0,0537* | *≈ 38 (attendu)* | *0,051* | *≈ 14 (attendu)* |
+
+En validation, E069 est celui qui trouve le plus de décrochages (156 sur 383, 40,7 %). Au test, les 11 premiers sont entre 0,174 et 0,192 et trouvent entre 46 et 53 des 143 décrochages : des écarts de quelques établissements, plus petits que l'incertitude du test. Un modèle linéaire sans recherche de réglages fait jeu égal avec des ensembles d'arbres. Le modèle final, choisi en validation, ne change pas.
 
 ## Robustesse
 
@@ -189,6 +189,7 @@ Après le test, pour information (sans relancer le test) :
 ```bash
 python scripts/13_apres_test.py                              # matrices de confusion, longueur de liste, profils, variantes
 python scripts/14_reprise_depuis_zero.py --reprise <dossier> # reprise depuis zéro comparée au projet
+python scripts/15_trouves_validation.py                      # décrochages trouvés en validation (~20 min)
 ```
 
 ## Où trouver quoi
@@ -215,7 +216,7 @@ sae-decrochage-mco/
 ├── config.yaml     paramètres du projet (années, seuils, règles de la cible et du choix)
 ├── donnees/        liste des sources ; brutes/, extraites/, preparees/ non versionnés
 ├── src/            fonctions réutilisables, chacune testée
-├── scripts/        étapes numérotées de 00 à 14
+├── scripts/        étapes numérotées de 00 à 15
 ├── tests/          unitaires (une fonction à la fois) et intégration (la chaîne de bout en bout)
 ├── modeles/        modèles réappris ; seul le modèle final E069 est versionné
 ├── resultats/      tableaux et figures, rangés par étape
