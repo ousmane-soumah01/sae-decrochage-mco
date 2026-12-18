@@ -6,13 +6,13 @@
 
 [![Python](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-1.7-F7931E?logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
-[![Tests](https://img.shields.io/badge/tests-270%20réussis-2EA44F?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-277%20réussis-2EA44F?logo=pytest&logoColor=white)](tests/)
 [![Licence du code](https://img.shields.io/badge/code-MIT-green)](LICENSE)
 [![Licence des données](https://img.shields.io/badge/données-Licence%20Ouverte%202.0-blue)](https://www.etalab.gouv.fr/licence-ouverte-open-licence/)
 
 Projet de machine learning · M2, UE « ML & IA fiable » · **Ousmane SOUMAH** et **Adrien LAUZE**
 
-[La question](#la-question) · [Résultats](#résultats) · [Méthode](#une-méthode-vérifiable) · [Démarrage](#démarrage-rapide) · [Documentation](#documentation)
+[Résultats](#résultats) · [Démarche](#la-démarche--de-77-essais-à-un-modèle) · [Robustesse](#robustesse) · [Reproduire](#reproduire) · [Où trouver quoi](#où-trouver-quoi)
 
 </div>
 
@@ -22,18 +22,14 @@ Projet de machine learning · M2, UE « ML & IA fiable » · **Ousmane SOUMAH** 
 
 | | |
 |---|---|
+| **Question** | repérer, un an avant, les établissements dont l'activité MCO va chuter nettement plus vite que celle de la France |
 | **Données** | SAE de la DREES, 2013 à 2025, établissements de santé de toute la France |
 | **Unité** | un établissement (FINESS géographique) et une année *t* |
 | **Cible** | décrochage de l'activité MCO entre *t* et *t+1* (y = 1 pour 5,2 % des lignes d'entraînement) |
-| **Entraînement** | 11 587 lignes, années *t* 2013-2018, 2021, 2022 |
-| **Modèles** | 19 modèles comparés, 79 expériences au journal |
+| **Protocole** | découpage par années : entraînement 2013-2018, 2021, 2022 (11 587 lignes, 5 plis de validation) ; test 2023-2024, lancé une seule fois |
+| **Modèles** | 19 modèles de 5 familles, 77 expériences au journal, comparés à deux références : le hasard et la taille seule |
 | **Modèle final** | analyse discriminante linéaire avec rétrécissement, variables du passé, calibration de Platt (E069) |
-| **Test** | 2023-2024 (2 796 lignes, 143 décrochages), lancé une seule fois le 05/12/2026 |
 | **Résultat** | PR-AUC 0,174 au test, contre 0,149 pour la taille seule et 0,051 pour le hasard |
-
-## La question
-
-Chaque année, certains établissements voient leur activité MCO chuter bien plus vite que celle du reste de la France. Le projet cherche à **repérer ces établissements un an avant**, à partir de ce qu'ils déclarent dans la *Statistique annuelle des établissements de santé* (SAE).
 
 ## La cible
 
@@ -48,40 +44,101 @@ Pour chaque établissement et chaque année *t*, on regarde s'il **décroche** e
 | **Sortie** | établissement absent ou sans activité en *t+1* : compte comme un décrochage |
 | **Restructuration probable** | baisse retrouvée ailleurs dans le groupe, fusion ou scission déclarée, ou capacités reprises par un autre site : mise à part |
 
-> [!NOTE]
-> Chaque règle est justifiée, chiffres à l'appui, dans [`docs/decisions.md`](docs/decisions.md). Les valeurs se règlent dans [`config.yaml`](config.yaml), sans toucher au code.
+Les variables ne décrivent que l'année *t* et les années d'avant : la cible regarde l'avenir, les variables jamais. Chaque règle est justifiée, chiffres à l'appui, dans [`docs/decisions.md`](docs/decisions.md) ; les valeurs se règlent dans [`config.yaml`](config.yaml).
 
 ## Résultats
 
-**Au test** (2023-2024, lancé une seule fois), moyenne des deux années, avec l'intervalle bootstrap à 95 % par établissement :
+**Au test** (2023-2024, lancé une seule fois), moyenne des deux années, intervalle bootstrap à 95 % par établissement :
 
 | Modèle | PR-AUC test | ROC-AUC test | Brier test | PR-AUC validation |
 |---|--:|--:|--:|--:|
 | Hasard (E001) | 0,0511 | 0,5000 | 0,0485 | 0,0537 |
-| Règle naïve : l'activité seule (E002) | 0,1492 | 0,7666 | 0,0463 | 0,1314 |
+| Règle naïve : la taille seule (E002) | 0,1492 | 0,7666 | 0,0463 | 0,1314 |
 | **Modèle final (E069)** | **0,1736** [0,136 ; 0,238] | **0,7843** | **0,0468** | 0,2254 |
 
-La PR-AUC, adaptée à une cible rare, est la mesure principale. La validation est la moyenne des 5 plis d'au moins 3 années d'apprentissage.
+La PR-AUC, adaptée à une cible rare (5 % de y = 1), est la mesure principale.
 
-- **Le modèle repère réellement les établissements à risque** : parmi les 10 % qu'il juge les plus à risque, 17 à 19 % décrochent vraiment l'année suivante, contre 5 % en moyenne ; ils regroupent environ 35 % des décrochages de l'année.
-- **Il bat la taille seule**, en 2023, en 2024 et sur les 15 définitions de la cible testées, **mais l'écart n'est pas significatif** : +0,024, intervalle [−0,011 ; 0,069].
-- **Il bat nettement le hasard** : 3,4 fois sa PR-AUC.
-- **La validation était optimiste** (0,225 contre 0,174), comme annoncé avant le test : le modèle retenu est le meilleur de 77 essais. Au test, les dix meilleurs candidats sont entre 0,174 et 0,192 : la limite tient aux données plus qu'au modèle.
+<p align="center">
+  <img src="resultats/09_apres_test/figures/matrices_de_confusion.png" width="100%" alt="Matrices de confusion au test : E069, hasard, règle naïve"/>
+</p>
+
+- **Le modèle repère réellement les établissements à risque.** Parmi les 10 % qu'il juge les plus à risque chaque année, 17,9 % décrochent, contre 5,1 % en moyenne : il trouve 50 des 143 décrochages, la taille seule 43, le hasard environ 14.
+- **La liste se règle selon l'usage.** Pour trouver la moitié des décrochages, il suffit de suivre 17,7 % des établissements ; pour les trois quarts, 35,7 %.
+- **Il bat nettement le hasard** : 3,4 fois sa PR-AUC ; l'écart (+0,122) a un intervalle à 95 % [0,088 ; 0,185] qui exclut 0.
+- **Il bat aussi la taille seule** en 2023, en 2024 et sur les 15 définitions de la cible testées ; sur deux années de test, l'écart (+0,024) reste dans l'intervalle d'incertitude [−0,011 ; 0,069].
+- **Ce qu'il a appris** : les établissements repérés sont surtout petits, sans chirurgie ni urgences, avec des séjours longs, et ont déjà commencé à baisser. Les décrochages manqués touchent des établissements plus grands au passé calme : ils dépendent d'événements de l'année *t+1* absents de la SAE.
+- **La validation était plus haute que le test** (0,225 contre 0,174), comme annoncé avant le test : le modèle retenu est le meilleur de 77 essais. Au test, les 11 premiers candidats, dont E069, sont entre 0,174 et 0,192 : la limite tient aux données plus qu'au modèle.
+
+<p align="center">
+  <img src="resultats/09_apres_test/figures/courbe_de_gain.png" width="62%" alt="Part des décrochages trouvés selon la longueur de la liste"/>
+</p>
 
 > [!IMPORTANT]
-> La plupart des décrochages restent imprévisibles avec la seule SAE. Le modèle est un outil de repérage (resserrer une liste à surveiller), pas de diagnostic. Bilan complet, fiabilité, sous-groupes et limites : [`docs/decisions.md`](docs/decisions.md), bloc « Bilan du test ».
+> Le modèle est un outil de repérage, pour resserrer une liste d'établissements à suivre, pas un outil de diagnostic. Bilan complet : [`docs/decisions.md`](docs/decisions.md), blocs « Bilan du test » et « Après le test, pour information ».
 
-## Une méthode vérifiable
+## La démarche : de 77 essais à un modèle
 
-| Garantie | Comment |
-|---|---|
-| **Pas de fuite dans le temps** | variables connues en *t* seulement ; découpage par années ; passages Covid (2019, 2020) analysés à part |
-| **Test protégé** | lancé une seule fois par `scripts/12_test.py`, qui refuse un second lancement ou du code non commité |
-| **Expériences traçables** | journal en ajout seul : chaque expérience garde son commit, l'empreinte de la table et ses scores pli par pli |
-| **Choix fixé d'avance** | battre la règle naïve sur au moins 4 des 5 plis, règle d'un écart-type, ordre de simplicité |
-| **Modèle reproductible** | réapprentissage contrôlé sur le pli 7 avant tout enregistrement ; empreinte md5 de chaque modèle |
-| **Robustesse prévue** | 15 définitions de la cible et des lignes évaluées, bootstrap par établissement, sous-groupes, calibration |
-| **Données sources** | jamais versionnées ; adresses et md5 vérifiés au téléchargement |
+Chaque règle de choix est écrite dans [`docs/decisions.md`](docs/decisions.md) avant d'être appliquée, et toutes ont été fixées avant le test.
+
+```mermaid
+flowchart LR
+    A["19 modèles<br/>5 familles"] --> B["77 expériences<br/>journal en ajout seul"]
+    B --> C["chaîne des duels<br/>niveau 1 → réglages → passé → Platt<br/>gagner sur ≥ 4 plis sur 5"]
+    C --> D["14 candidats<br/>battent la taille seule<br/>et le hasard (Brier)"]
+    D --> E["E069<br/>règle d'un écart-type,<br/>puis la plus simple"]
+    E --> F["test 2023-2024<br/>une seule fois"]
+```
+
+| Étape | Règle | Preuve |
+|---|---|---|
+| Références | le hasard et la taille seule, dans le même journal que les modèles | [`resultats/04_references/`](resultats/04_references/) |
+| Expériences | chaque essai garde son commit, l'empreinte de la table et ses scores pli par pli | [`journal_experiences.csv`](resultats/06_modeles/journal_experiences.csv), [`scores_par_pli.csv`](resultats/06_modeles/scores_par_pli.csv) |
+| Versions d'un modèle | une version plus élaborée ne remplace la précédente que si elle gagne en moyenne et sur au moins 4 plis sur 5 | [`diagnostic_modeles.csv`](resultats/06_modeles/tableaux/diagnostic_modeles.csv) |
+| Candidats | battre la taille seule (PR-AUC) et le hasard (Brier), en moyenne et sur au moins 4 plis sur 5 | idem |
+| Modèle final | le plus haut score ; parmi les modèles à moins d'un écart-type, le plus simple | idem, colonne `final` |
+| Réapprentissage | contrôlé sur le pli 7 avant enregistrement ; empreinte md5 du modèle | [`resultats/07_reapprentissage/`](resultats/07_reapprentissage/) |
+| Test | lancé une seule fois ; le script refuse un second lancement, du code non commité ou un modèle modifié | [`test_fait.json`](resultats/06_test/test_fait.json) |
+
+**Les 14 candidats, en validation et au test (pour information)**, dans l'ordre du choix. Trouvés : décrochages parmi les 10 % jugés les plus à risque chaque année, sur 383 en validation (5 années) et sur 143 au test (2 années).
+
+| Candidat | PR-AUC validation | Trouvés validation | PR-AUC test | Trouvés test |
+|---|--:|--:|--:|--:|
+| **E069 · LDA avec rétrécissement (modèle final)** | **0,2254** | **156** | **0,174** | **50** |
+| E046 · ElasticNet | 0,2199 | 141 | 0,180 | 52 |
+| E045 · Lasso | 0,2185 | 143 | 0,181 | 52 |
+| E044 · Ridge | 0,2180 | 139 | 0,182 | 53 |
+| E068 · LDA | 0,2165 | 148 | 0,181 | 52 |
+| E040 · régression linéaire | 0,2165 | 148 | 0,181 | 52 |
+| E041 · logistique | 0,2123 | 141 | 0,181 | 53 |
+| E050 · gradient boosting | 0,2009 | 151 | 0,190 | 49 |
+| E052 · bagging | 0,2007 | 140 | 0,192 | 51 |
+| E076 · forêt aléatoire | 0,1995 | 137 | 0,174 | 46 |
+| E077 · AdaBoost | 0,1911 | 143 | 0,176 | 47 |
+| E049 · ACP + Parzen | 0,1638 | 126 | 0,143 | 41 |
+| E073 · Parzen | 0,1619 | 131 | 0,116 | 35 |
+| E011 · ACP + k voisins | 0,1439 | 121 | 0,136 | 38 |
+| *Règle naïve : la taille seule (E002)* | *0,1314* | *92* | *0,149* | *43* |
+| *Hasard (E001)* | *0,0537* | *≈ 38 (attendu)* | *0,051* | *≈ 14 (attendu)* |
+
+**E069 a été choisi en validation, où il est premier à la fois en PR-AUC (0,2254) et en décrochages trouvés (156 sur 383, 40,7 %).** Au test, aucun candidat ne fait nettement mieux : les 11 premiers sont entre 0,174 et 0,192 et trouvent entre 46 et 53 des 143 décrochages.
+
+- Le bagging, qui a la plus haute PR-AUC au test (0,192), trouve **un** décrochage de plus qu'E069 ; le gradient boosting, deuxième (0,190), **un de moins**.
+- Ridge, Lasso et ElasticNet, avec une PR-AUC plus basse que ces deux derniers (0,180 à 0,182), trouvent davantage de décrochages (52 à 53).
+- Une PR-AUC plus haute ne donne donc pas forcément plus de décrochages trouvés : elle résume tout le classement, alors que la liste utilisée n'en garde que le haut.
+
+Les modèles plus complexes n'apportent rien de visible sur la liste effectivement utilisée. Le modèle final, linéaire et sans recherche de réglages, ne change pas.
+
+## Robustesse
+
+| Contrôle | Résultat | Preuve |
+|---|---|---|
+| **Reprise depuis zéro** : toutes les règles finales appliquées à tous les modèles dès le départ (validation seulement) | les 66 expériences communes sont identiques ; même modèle final | [`resultats/10_reprise_depuis_zero/`](resultats/10_reprise_depuis_zero/) |
+| **Règle plus stricte** : « le plus haut score gagne » | même modèle | [`rangs_validation_test.csv`](resultats/09_apres_test/tableaux/rangs_validation_test.csv) |
+| **15 définitions de la cible** (seuils, référence, poids de la partielle, restructurations…) | E069 bat la taille seule dans les 15, et chaque année (30 sur 30) ; 2,5 à 4,2 fois le hasard | [`variantes_test.csv`](resultats/06_test/tableaux/variantes_test.csv) |
+| **Incertitude** : bootstrap par établissement, 50 000 tirages | intervalles des scores et des écarts entre modèles | [`bootstrap_test.csv`](resultats/06_test/tableaux/bootstrap_test.csv) |
+| **Sous-groupes** (catégorie, statut, taille, région) | les 16 sous-groupes d'au moins 10 cas sont au-dessus du hasard | [`resultats/07_equite_regions/`](resultats/07_equite_regions/) |
+| **Années Covid** (2019-2020, hors entraînement et hors test) | PR-AUC 0,233, contre 0,205 pour la taille seule et 0,090 pour le hasard | [`scores_covid.csv`](resultats/06_test/tableaux/scores_covid.csv) |
+| **Calibration** | Brier 0,0468, contre 0,0485 pour le hasard ; lecture par dixième | [`calibration_test.csv`](resultats/06_test/tableaux/calibration_test.csv) |
 
 ## Les données
 
@@ -92,10 +149,10 @@ La PR-AUC, adaptée à une cible rare, est la mesure principale. La validation e
 | **Tables utilisées** | ID, MCO, MCOPED, MCOGER, MCOAVC, URGENCES, SSR (SMR en 2025) |
 | **Licence** | Licence Ouverte v2.0 (Etalab) |
 
-> [!IMPORTANT]
-> Les données ne sont **pas** dans le dépôt. Leurs adresses et leurs empreintes md5 sont dans [`donnees/sources_donnees_brutes.csv`](donnees/sources_donnees_brutes.csv) : le premier script les télécharge et vérifie chaque archive.
+> [!NOTE]
+> Les données ne sont **pas** dans le dépôt. Leurs adresses et leurs empreintes md5 sont dans [`donnees/sources_donnees_brutes.csv`](donnees/sources_donnees_brutes.csv) : le premier script les télécharge et vérifie chaque archive. Les résultats ne contiennent que des tableaux agrégés.
 
-## Démarrage rapide
+## Reproduire
 
 ```bash
 git clone https://github.com/ousmane-soumah01/sae-decrochage-mco.git
@@ -103,96 +160,90 @@ cd sae-decrochage-mco
 python -m pip install -r requirements.txt
 ```
 
-L'ACP normée (`scripts/07_acp.Rmd`) demande aussi R, avec les paquets `rmarkdown`, `FactoMineR`, `factoextra`, `ggplot2`, `ggrepel` et `reticulate` :
+L'ACP normée (`scripts/07_acp.Rmd`) demande aussi R, avec les paquets `rmarkdown`, `FactoMineR`, `factoextra`, `ggplot2`, `ggrepel` et `reticulate`.
 
-```r
-install.packages(c("rmarkdown", "FactoMineR", "factoextra", "ggplot2", "ggrepel", "reticulate"))
-```
-
-Puis, depuis la racine du dépôt, dans l'ordre :
+Depuis la racine du dépôt, dans l'ordre :
 
 ```bash
-python scripts/00_telecharger.py     # télécharge les 13 archives (~290 Mo) et vérifie leur md5
-python scripts/01_extraire.py        # extrait les tables utiles, prouve l'encodage de chaque fichier
-python scripts/02_audit_qualite.py   # audit : colonnes, manquants, types, clés, cohérence
-python scripts/03_panel.py           # panel : une ligne par établissement et par année
-python scripts/04_preanalyse.py      # pré-analyse des règles de la cible et du découpage
+python scripts/00_telecharger.py         # télécharge les 13 archives (~290 Mo) et vérifie leur md5
+python scripts/01_extraire.py            # extrait les tables utiles, prouve l'encodage de chaque fichier
+python scripts/02_audit_qualite.py       # audit : colonnes, manquants, types, clés, cohérence
+python scripts/03_panel.py               # panel : une ligne par établissement et par année
+python scripts/04_preanalyse.py          # pré-analyse des règles de la cible et du découpage
 python scripts/05_table_modelisation.py  # table de modélisation : une ligne par passage évalué
-python scripts/06_dictionnaire.py    # dictionnaire des colonnes du panel
-python scripts/07_exploration.py     # exploration des variables, sur l'entraînement seulement
-Rscript -e "rmarkdown::render('scripts/07_acp.Rmd', output_dir = 'resultats/03_exploration', output_file = 'acp_normee.html')"  # ACP normée (R)
-python scripts/08_references.py      # références à battre (hasard, règle naïve) dans le journal
-python scripts/09_cases_vides.py     # cases vides : mécanisme, méthodes comparées, règle retenue (~25 min)
-python scripts/10_modeles.py --famille parametriques --niveau 1   # modèles, une famille ou un modèle à la fois
-python scripts/11_reapprendre.py     # réapprentissage des candidats sur tout l'entraînement, modèle final E069
-python -m pytest                     # tests unitaires et d'intégration
+python scripts/06_dictionnaire.py        # dictionnaire des colonnes du panel
+python scripts/07_exploration.py         # exploration des variables, sur l'entraînement seulement
+Rscript -e "rmarkdown::render('scripts/07_acp.Rmd', output_dir = 'resultats/03_exploration', output_file = 'acp_normee.html')"
+python scripts/08_references.py          # références à battre (hasard, taille seule)
+python scripts/09_cases_vides.py         # cases vides : méthodes comparées, règle retenue (~25 min)
+python scripts/10_modeles.py --modele tous --niveau 1            # tous les modèles, réglages par défaut
+python scripts/10_modeles.py --modele tous --niveau 1 --passe    # avec les variables du passé
+python scripts/10_modeles.py --modele <modele> --niveau 2 [--passe]            # recherche de réglages
+python scripts/10_modeles.py --modele <modele> --niveau <n> [--passe] --platt  # calibration au bout de la chaîne
+python scripts/10_modeles.py --tableau   # table des chaînes, candidats, modèle final, étapes manquantes
+python scripts/11_reapprendre.py         # réapprentissage des candidats sur tout l'entraînement
+python -m pytest                         # 277 tests unitaires et d'intégration
 ```
 
-Chaque script dit, en tête de fichier, ce qu'il lit et ce qu'il produit.
+`10_modeles.py --tableau` indique, pour chaque modèle, l'étape qui manque encore à sa chaîne. Chaque script dit, en tête de fichier, ce qu'il lit et ce qu'il produit.
 
 > [!WARNING]
-> `scripts/12_test.py` évalue le modèle final sur le test (2023-2024). Il a été lancé **une seule fois**, le 05/12/2026 ; il refuse désormais de tourner, car le test a déjà été lancé (`resultats/06_test/test_fait.json`). Il refuse aussi du code non commité ou un modèle qui ne correspond pas à son empreinte. Ses résultats sont dans `resultats/06_test/`, `resultats/07_equite_regions/` et `resultats/08_interpretation/`.
+> `scripts/12_test.py` évalue le modèle final sur le test (2023-2024). Il a été lancé **une seule fois**, le 05/12/2026, et refuse désormais de tourner (`resultats/06_test/test_fait.json`). Ses résultats sont dans `resultats/06_test/`, `07_equite_regions/` et `08_interpretation/`.
 
-## La chaîne de traitement
+Après le test, pour information (sans relancer le test) :
 
-```mermaid
-flowchart TD
-    A["00 · Télécharger<br/>archives + md5"] --> B["01 · Extraire<br/>encodages prouvés"]
-    B --> C["02 · Audit<br/>qualité des données"]
-    C --> D["03 · Panel<br/>établissement × année"]
-    D --> E["04 · Pré-analyse<br/>cible et découpage"]
-    D --> F["06 · Dictionnaire<br/>des colonnes"]
-    E --> G["05 · Table de modélisation<br/>passages évalués × variables en t"]
-    G --> H["07 · Exploration<br/>entraînement seulement"]
-    G --> I["08 · Références<br/>journal des expériences"]
-    G --> J["09 · Cases vides<br/>méthodes comparées"]
-    I --> K["10 · Modèles<br/>niveaux 1 et 2, passé, Platt"]
-    J --> K
-    K --> L["11 · Réapprentissage<br/>candidats, modèle final"]
-    L --> M["12 · Test<br/>une seule fois"]
+```bash
+python scripts/13_apres_test.py                              # matrices de confusion, longueur de liste, profils, variantes
+python scripts/14_reprise_depuis_zero.py --reprise <dossier> # reprise depuis zéro comparée au projet
+python scripts/15_trouves_validation.py                      # décrochages trouvés en validation (~20 min)
 ```
 
-## Organisation du dépôt
+## Où trouver quoi
+
+| Dossier | Contenu |
+|---|---|
+| [`resultats/01_qualite_donnees/`](resultats/01_qualite_donnees/) | extraction, encodages, audit de qualité |
+| [`resultats/02_preanalyse/`](resultats/02_preanalyse/) | règles de la cible et du découpage, chiffres à l'appui |
+| [`resultats/03_exploration/`](resultats/03_exploration/) | exploration des variables, ACP normée |
+| [`resultats/04_references/`](resultats/04_references/) | hasard et taille seule, pli par pli |
+| [`resultats/05_cases_vides/`](resultats/05_cases_vides/) | méthodes de remplissage comparées |
+| [`resultats/06_modeles/`](resultats/06_modeles/) | journal des expériences, scores par pli, courbes d'apprentissage, table des chaînes |
+| [`resultats/06_test/`](resultats/06_test/) | test : scores, bootstrap, calibration, variantes de la cible, classes, Covid |
+| [`resultats/07_equite_regions/`](resultats/07_equite_regions/) | sous-groupes : catégorie, statut, taille, région |
+| [`resultats/08_interpretation/`](resultats/08_interpretation/) | coefficients du modèle final |
+| [`resultats/09_apres_test/`](resultats/09_apres_test/) | matrices de confusion, longueur de liste, profils des erreurs |
+| [`resultats/10_reprise_depuis_zero/`](resultats/10_reprise_depuis_zero/) | reprise depuis zéro, comparée étape par étape |
+| [`docs/decisions.md`](docs/decisions.md) | chaque choix de méthode, sa justification et ses chiffres ; définitions en phrases simples |
+| [`docs/nettoyage_donnees.md`](docs/nettoyage_donnees.md) | audit et règles de nettoyage |
+| [`docs/dictionnaire.md`](docs/dictionnaire.md) | chaque colonne du panel : définition DREES, unité, source, règle |
 
 ```text
 sae-decrochage-mco/
-├── config.yaml          paramètres du projet (années, seuils, règles de la cible)
-├── donnees/             liste des sources ; brutes/, extraites/, preparees/ non versionnés
-├── src/                 fonctions réutilisables : chargement, qualité, nettoyage, activité, cible, découpage,
-│                        variables, cases vides, évaluation, modèles, test final, variantes de la cible
-├── scripts/             étapes numérotées, à lancer dans l'ordre
-├── tests/
-│   ├── unitaires/       une fonction à la fois
-│   └── integration/     la chaîne de bout en bout
-├── modeles/             modèles réappris (joblib) ; seul le modèle final E069 est versionné
-├── resultats/           tableaux et figures produits par les scripts, rangés par étape
-└── docs/                décisions, nettoyage, dictionnaire
+├── config.yaml     paramètres du projet (années, seuils, règles de la cible et du choix)
+├── donnees/        liste des sources ; brutes/, extraites/, preparees/ non versionnés
+├── src/            fonctions réutilisables, chacune testée
+├── scripts/        étapes numérotées de 00 à 15
+├── tests/          unitaires (une fonction à la fois) et intégration (la chaîne de bout en bout)
+├── modeles/        modèles réappris ; seul le modèle final E069 est versionné
+├── resultats/      tableaux et figures, rangés par étape
+├── notebooks/      rapport complet, exécutable (en cours)
+├── rapport/        rapport et slides (en cours)
+├── app/            application Streamlit (en cours)
+└── docs/           décisions, nettoyage, dictionnaire
 ```
-
-## Documentation
-
-| Document | Contenu |
-|---|---|
-| [`docs/decisions.md`](docs/decisions.md) | chaque choix de méthode (données, cible, découpage, évaluation, variables, choix du modèle, test), sa justification, et des définitions en phrases simples (FINESS, entité juridique, fusion, scission…) |
-| [`docs/nettoyage_donnees.md`](docs/nettoyage_donnees.md) | résultats de l'audit et règles de nettoyage appliquées |
-| [`docs/dictionnaire.md`](docs/dictionnaire.md) | chaque colonne du panel : définition DREES, unité, source, règle, cases vides |
 
 ## Avancement
 
 - [x] Données : téléchargement, extraction, encodages, audit de qualité
-- [x] Panel : nettoyage, identité, région actuelle, indicateurs
-- [x] Règles de la cible, avec leur pré-analyse
-- [x] Dictionnaire des colonnes du panel
+- [x] Panel, règles de la cible avec leur pré-analyse, dictionnaire
 - [x] Découpage dans le temps et règles d'évaluation
-- [x] Table de modélisation, exploration et variables
-- [x] Journal des expériences et références à battre (hasard, règle naïve)
-- [x] Cases vides : mécanisme, méthodes comparées, règle retenue
-- [x] Modèles : 79 expériences au journal, choix sur 5 plis de validation
-- [x] Modèle final E069, réappris sur tout l'entraînement
-- [x] Préparation du test : mesures, bootstrap, fiabilité, sous-groupes, variantes de la cible
+- [x] Table de modélisation, exploration, cases vides
+- [x] Modèles : 77 expériences, choix sur 5 plis de validation, modèle final E069
 - [x] Test final, lancé une seule fois, et son bilan
-- [ ] Application et rapport
+- [x] Analyses après le test et reprise depuis zéro
+- [ ] Rapport complet (notebook), rapport de 6 pages et slides
+- [ ] Application Streamlit
 
-## Licence
+## Licence et source
 
-Code sous licence [MIT](LICENSE). Données : DREES, Licence Ouverte v2.0 (Etalab).
+Code sous licence [MIT](LICENSE). Données : DREES, *Statistique annuelle des établissements de santé*, Licence Ouverte v2.0 (Etalab).
