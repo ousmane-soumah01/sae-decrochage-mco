@@ -198,10 +198,21 @@ python scripts/14_reprise_depuis_zero.py --reprise <dossier> # reprise depuis z�
 python scripts/15_trouves_validation.py                      # décrochages trouvés en validation (~20 min)
 ```
 
+Les documents, chaque ligne depuis la racine du dépôt (LaTeX est nécessaire pour le rapport et les slides) :
+
+```bash
+python -m nbconvert --to html --execute notebooks/rapport_complet.ipynb   # notebook complet
+python rapport/figures.py && cd rapport && latexmk -pdf rapport.tex       # rapport
+python slides/figures.py && cd slides && latexmk -pdf slides.tex          # slides
+```
+
 ## Où trouver quoi
 
 | Dossier | Contenu |
 |---|---|
+| [`rapport/rapport.pdf`](rapport/rapport.pdf) | le rapport de 6 pages |
+| [`slides/slides.pdf`](slides/slides.pdf) | les slides de la soutenance |
+| [`notebooks/rapport_complet.ipynb`](notebooks/rapport_complet.ipynb) | le rapport complet, exécutable (aussi en [HTML](notebooks/rapport_complet.html)) |
 | [`resultats/01_qualite_donnees/`](resultats/01_qualite_donnees/) | extraction, encodages, audit de qualité |
 | [`resultats/02_preanalyse/`](resultats/02_preanalyse/) | règles de la cible et du découpage, chiffres à l'appui |
 | [`resultats/03_exploration/`](resultats/03_exploration/) | exploration des variables, ACP normée |
@@ -226,8 +237,9 @@ sae-decrochage-mco/
 ├── tests/          unitaires (une fonction à la fois) et intégration (la chaîne de bout en bout)
 ├── modeles/        modèles réappris ; seul le modèle final E069 est versionné
 ├── resultats/      tableaux et figures, rangés par étape
-├── notebooks/      rapport complet, exécutable (en cours)
-├── rapport/        rapport et slides (en cours)
+├── notebooks/      rapport complet, exécutable, et son export HTML
+├── rapport/        rapport de 6 pages (PDF, LaTeX) et ses figures
+├── slides/         slides de la soutenance (PDF, LaTeX) et leurs figures
 ├── app/            application Streamlit (en cours)
 └── docs/           décisions, nettoyage, dictionnaire
 ```
@@ -241,7 +253,7 @@ sae-decrochage-mco/
 - [x] Modèles : 77 expériences, choix sur 5 plis de validation, modèle final E069
 - [x] Test final, lancé une seule fois, et son bilan
 - [x] Analyses après le test et reprise depuis zéro
-- [ ] Rapport complet (notebook), rapport de 6 pages et slides
+- [x] Rapport complet (notebook), rapport de 6 pages et slides
 - [ ] Application Streamlit
 
 ## Licence et source
