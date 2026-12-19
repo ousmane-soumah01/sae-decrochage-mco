@@ -1,0 +1,288 @@
+% Compilation, depuis rapport/ : latexmk -pdf rapport.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,graphicx,microtype,xcolor,enumitem,titlesec,caption,float}
+\usepackage[hidelinks]{hyperref}
+\definecolor{bleu}{HTML}{1F5FAE}
+\hypersetup{pdftitle={Prévoir le décrochage d'activité MCO des établissements de santé},
+  pdfauthor={Ousmane SOUMAH, Adrien LAUZE},colorlinks=true,linkcolor=bleu,urlcolor=bleu,citecolor=bleu}
+\titleformat{\section}{\large\bfseries\color{bleu}}{\thesection.}{0.4em}{}
+\titlespacing*{\section}{0pt}{1.1ex plus .4ex}{.5ex}
+\setlength{\parindent}{0pt}\setlength{\parskip}{.45ex plus .2ex}
+\captionsetup{font=small,labelfont=bf,labelsep=period,skip=3pt}
+\setlength{\textfloatsep}{7pt plus 2pt}\setlength{\floatsep}{6pt plus 2pt}\setlength{\intextsep}{6pt plus 2pt}
+\renewcommand{\topfraction}{.95}\renewcommand{\bottomfraction}{.9}\renewcommand{\textfraction}{.05}
+\renewcommand{\floatpagefraction}{.9}
+\newcommand{\depot}{https://github.com/ousmane-soumah01/sae-decrochage-mco}
+\addto\captionsfrench{\def\tablename{Tableau}\def\figurename{Figure}}
+\begin{document}
+\begin{center}
+{\Large\bfseries\color{bleu} Prévoir le décrochage d'activité MCO\\des établissements de santé, un an à l'avance\par}
+\vspace{.7ex}
+Ousmane \textsc{Soumah} et Adrien \textsc{Lauze}\\
+{\small M2, UE \og ML \& IA fiable \fg{} · décembre 2026 · code et résultats : \href{\depot}{github.com/ousmane-soumah01/sae-decrochage-mco}}
+\end{center}
+
+\begin{quote}\small
+\textbf{Résumé.} Peut-on repérer, un an à l'avance, les établissements dont l'activité de médecine, chirurgie et obstétrique (MCO) va baisser nettement plus vite que celle de la France ? Nous utilisons l'enquête SAE de la DREES, de 2013 à 2025. Dix-neuf modèles sont comparés à deux références, le hasard et la taille seule, avec un découpage selon le temps. Au test (2023-2024), le modèle final, une analyse discriminante linéaire, atteint une PR-AUC de 0,174, soit 3,4 fois celle du hasard. Une liste de 10~\% des établissements contient 50 des 143 décrochages, contre environ 14 au hasard et 43 avec la taille seule. L'avance sur la taille seule ($+0{,}024$) reste à confirmer : son intervalle à 95~\% contient 0.
+\end{quote}
+
+\section{Question}
+L'activité d'un établissement peut baisser avec celle de tout le pays, comme en 2020. Elle peut aussi chuter alors que les autres se maintiennent. C'est ce second cas que nous appelons \textbf{décrochage}. Le prévoir un an avant laisse le temps de regarder la situation de plus près : organisation des soins, recrutement, projet de l'établissement.
+
+Chaque année, le modèle donne à chaque établissement une probabilité de décrocher l'année suivante. On classe les établissements du plus au moins risqué et on étudie le haut de la liste. Le modèle aide à choisir les dossiers à examiner en premier. Il ne pose pas de diagnostic.
+
+Les décrochages sont rares : 5,1~\% des lignes du test. Un modèle qui répondrait toujours \og stable \fg{} aurait 94,9~\% de bonnes réponses sans en trouver un seul. La mesure principale est donc la \textbf{PR-AUC}, l'aire sous la courbe précision-rappel \cite{saito}. Un classement au hasard y obtient à peu près la part de décrochages. La ROC-AUC et le score de Brier \cite{brier}, qui juge les probabilités, la complètent.
+
+\section{Données et cible}
+\textbf{La source.} La Statistique annuelle des établissements de santé (SAE) décrit chaque année les capacités, l'activité et les équipements des établissements \cite{sae}. Elle est publique, sous Licence Ouverte 2.0. Nous partons de 2013, année de sa refonte. Une ligne du panel décrit un établissement et une année $t$ : 20\,974 lignes sur 13 ans.
+
+\textbf{La qualité.} Les 91 fichiers lus ne contiennent ni clé en double, ni numéro d'établissement mal formé. Neuf lignes ont des valeurs incohérentes entre elles. Elles sont gardées et signalées par un indicateur. Les quantités d'activité sont presque toujours remplies, les capacités (lits, places) le sont moins. Une capacité vide va avec une activité nulle dans 98,4~\% des cas : elle vaut alors 0. Dans les autres cas, elle reste vide (partie~\ref{sec:modeles}).
+
+\textbf{L'activité} se mesure en journées-équivalentes : $A = \text{journées de complète} + 0{,}5 \times (\text{venues de partielle} + \text{séjours de 0 jour})$. Compter les séjours donnerait le même poids à un jour et à un mois. Compter les seules journées ignorerait l'ambulatoire.
+
+\textbf{La cible.} L'évolution de l'établissement $i$ est comparée à celle de la France :
+\[ E_{i,t} = \frac{A_{i,t+1}}{A_{i,t}} - 1, \qquad R_t = \frac{\sum_j A_{j,t+1}}{\sum_j A_{j,t}} - 1, \qquad
+y_{i,t} = 1 \ \text{ si } E_{i,t} < R_t - 15 \text{ points.} \]
+Un établissement sans activité MCO en $t+1$ a aussi $y_{i,t}=1$. De 2023 à 2024, l'activité de la France augmente de 1,42~\% : un établissement décroche si son évolution est inférieure à $-13{,}58$~\%. Le seuil de 15 points correspond aux évolutions inhabituelles : hors Covid, la borne de Tukey ($Q_1 - 1{,}5$ écart interquartile) vaut en moyenne $-15{,}9$ points.
+
+\textbf{Les lignes étudiées.} Les sites de moins de 1\,000 journées-équivalentes, ou sans lit ni place MCO en $t$, sont hors de l'étude. Les restructurations probables sont retirées, car l'activité se retrouve sur un autre site. Parmi les 1\,003 décrochages obtenus, Covid compris, 902 sont de fortes baisses et les autres des arrêts de toute l'activité MCO. Les passages 2019$\to$2020 et 2020$\to$2021, marqués par le Covid, sont étudiés à part.
+
+\begin{table}[h]\centering
+\caption{Lignes et décrochages par année $t$ ; les années Covid sont étudiées à part. Total : 11\,587 lignes d'entraînement (5,2~\% de décrochages) et 2\,796 lignes de test (5,1~\%).}\label{tab:annees}
+\footnotesize\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}lrrrrrrrr@{\hspace{10pt}}rr@{\hspace{10pt}}rr@{}}
+\toprule
+& \multicolumn{8}{c}{Entraînement} & \multicolumn{2}{c}{Test} & \multicolumn{2}{c}{Covid}\\
+\cmidrule(r){2-9}\cmidrule(r){10-11}\cmidrule{12-13}
+Année $t$ & 2013 & 2014 & 2015 & 2016 & 2017 & 2018 & 2021 & 2022 & 2023 & 2024 & 2019 & 2020\\
+\midrule
+Lignes & 1\,509 & 1\,473 & 1\,459 & 1\,454 & 1\,449 & 1\,438 & 1\,408 & 1\,397 & 1\,396 & 1\,400 & 1\,427 & 1\,400\\
+Décrochages & 83 & 80 & 61 & 76 & 74 & 66 & 90 & 77 & 67 & 76 & 113 & 140\\
+Part (\%) & 5,5 & 5,4 & 4,2 & 5,2 & 5,1 & 4,6 & 6,4 & 5,5 & 4,8 & 5,4 & 7,9 & 10,0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Qui décroche ?} Deux informations ressortent à l'entraînement (figure~\ref{fig:profils}). Les petits établissements décrochent beaucoup plus que les grands. Une forte baisse l'année d'avant en annonce souvent une autre, et une forte hausse augmente aussi un peu le risque.
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{figures/profils.pdf}
+\caption{Part de décrochages par cinquième d'établissements, à l'entraînement. À droite, l'évolution est mesurée par rapport à la France, sur les lignes dont l'année d'avant est connue.}\label{fig:profils}
+\end{figure}
+
+\section{Protocole}
+\textbf{Un découpage selon le temps.} En usage réel, on prédit une année à venir à partir des années passées. Le protocole reproduit cette situation (figure~\ref{fig:decoupage}). Chaque pli apprend sur des années passées et valide sur l'année suivante. Seuls les 5 plis qui apprennent sur au moins 3 années comptent dans le choix du modèle.
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{figures/decoupage.pdf}
+\caption{Découpage des années. Les plis 1 et 2, en clair, ne comptent pas dans le choix du modèle.}\label{fig:decoupage}
+\end{figure}
+
+\textbf{Pas de fuite.} Toutes les variables sont connues à la fin de l'année $t$. Les préparations (médianes, plafonds, centrage) sont apprises sur les seules années d'apprentissage du pli. Les cibles d'apprentissage sont déjà connues au moment de prédire l'année suivante.
+
+\textbf{Deux références.} Le \emph{hasard} donne à tous la même probabilité. La \emph{taille seule} est une régression logistique sur $\log(1+A)$. Elle est exigeante, car la taille est la variable la plus liée au décrochage.
+
+\textbf{Des règles de choix communes.} Pour chaque modèle, on essaie trois ajouts : des réglages choisis par grille, les variables du passé, la calibration des probabilités. Un ajout est gardé s'il gagne en moyenne et sur au moins 4 plis sur 5. Le modèle obtenu est candidat s'il bat, dans les mêmes conditions, la taille seule en PR-AUC et le hasard en score de Brier. La meilleure PR-AUC l'emporte ; si d'autres candidats sont à moins d'une erreur type, on prend le plus simple. Toutes ces règles étaient fixées avant le test.
+
+\textbf{Le test.} Les années 2023 et 2024 ont servi une seule fois, après le choix du modèle. Aucun modèle n'a été entraîné, mis à jour ni évalué sur ces données avant ce lancement.
+
+\section{Variables et modèles}\label{sec:modeles}
+\textbf{Les variables.} Les 55 variables décrivent les quantités MCO (29), la taille (2), des ratios comme l'occupation ou la durée de séjour (6), le statut, la catégorie et la région (3), les services présents (5), les déclarations incohérentes (6) et l'évolution depuis l'année d'avant (4). La relation avec l'évolution passée a la forme d'un U (figure~\ref{fig:profils}). Sa valeur absolue est donc ajoutée, pour qu'un modèle linéaire puisse la suivre.
+
+\textbf{Les cases vides.} Les lits et les places sont déclarés au 31 décembre, alors que l'activité couvre toute l'année. Un établissement peut donc avoir une activité sans capacité déclarée. C'est le cas de 783 cases, sur 563 des 11\,587 lignes d'entraînement. Elles ne sont pas réparties au hasard (test de Little \cite{little}, $p < 0{,}001$). Trois règles s'appliquent. \emph{D'abord, la valeur de l'année d'avant du même établissement}, si elle est déclarée (267 cases). Les capacités changent peu : pour les lits de médecine, l'écart d'une année à l'autre ne dépasse pas 10~\% dans 88~\% des cas. Cette valeur est propre à l'établissement et déjà connue au moment de prédire. \emph{Sinon, la médiane et un indicateur \og non déclaré \fg{}} (516 cases). La médiane seule donnerait la même valeur à une clinique et à un grand hôpital. L'indicateur permet au modèle de tenir compte de l'absence de déclaration. \emph{Un ratio qui n'existe pas}, comme la durée de séjour d'un site sans séjour, n'est pas une donnée manquante. Les modèles à arbres qui acceptent les cases vides la gardent telle quelle. Les autres reçoivent la médiane et un indicateur.
+
+\emph{Les autres traitements} ont été comparés avec une régression logistique, sur 7 années de validation. La règle retenue a la meilleure PR-AUC (0,186) et dépasse la médiane avec indicateur (0,182) sur 6 années sur 7. Les $k$ plus proches voisins et les équations chaînées font à peine mieux que cette médiane (0,182 aussi) et demandent un modèle de plus. Les $k$ plus proches voisins retrouvent pourtant mieux des valeurs masquées exprès, mais cela n'améliore pas la prédiction. Garder les seules lignes complètes donne 0,167.
+
+\textbf{Les modèles.} Nous comparons 19 modèles de 5 familles, en 77 expériences. La plupart viennent du cours \cite{ambroise}. Ils sont programmés avec \texttt{scikit-learn} \cite{sklearn}. Quatorze sont candidats ; le tableau~\ref{tab:validation} montre le meilleur de chaque famille.
+
+\begin{table}[h]\centering
+\caption{Meilleur candidat de chaque famille en validation (moyenne des 5 plis).}\label{tab:validation}
+\footnotesize
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Famille & Meilleur candidat & PR-AUC & ROC-AUC & Brier\\
+\midrule
+\textbf{Paramétriques} & \textbf{LDA avec rétrécissement (modèle final)} & \textbf{0,225} & \textbf{0,791} & \textbf{0,0473}\\
+Régularisés & ElasticNet & 0,220 & 0,788 & 0,0475\\
+Base & régression linéaire & 0,216 & 0,782 & 0,0470\\
+Arbres & gradient boosting & 0,201 & 0,792 & 0,0473\\
+Locaux & ACP + Parzen & 0,164 & 0,759 & 0,0485\\
+\midrule
+Référence & taille seule & 0,131 & 0,750 & 0,0492\\
+Référence & hasard & 0,054 & 0,500 & 0,0508\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Ce que montre la validation.} Les variables du passé apportent le plus grand gain : la PR-AUC de la LDA avec rétrécissement passe de 0,188 à 0,225, avec un gain sur chacun des 5 plis. En PR-AUC, les modèles à arbres ne dépassent pas les modèles linéaires.
+
+\textbf{Le modèle final} est l'analyse discriminante linéaire (LDA) avec rétrécissement. Il a la meilleure PR-AUC et aucun candidat n'est à moins d'une erreur type. Il décrit les stables et les décrocheurs par deux nuages de même forme, de centres $\hat\mu_0$ et $\hat\mu_1$. Le score d'un établissement $x$ est linéaire :
+\[ s(x) = x^\top \hat\Sigma^{-1}(\hat\mu_1 - \hat\mu_0) + b, \qquad \hat\Sigma_k = (1-\lambda_k)\, S_k + \lambda_k D_k. \]
+Beaucoup de variables mesurent la taille, ce qui rend $\hat\Sigma^{-1}$ instable. Le rétrécissement rapproche donc la covariance $S_k$ de chaque classe de la diagonale $D_k$ de ses variances, avant d'en faire la moyenne pondérée $\hat\Sigma$. La formule de Ledoit et Wolf \cite{ledoit} calcule $\lambda_k$ : aucun réglage n'est à choisir. La méthode de Platt \cite{platt} transforme ensuite le score en probabilité. Le score de Brier passe ainsi de 0,0536 à 0,0473.
+
+Le score de validation est celui du meilleur de 77 essais sur les mêmes plis. Il est donc probablement un peu optimiste. C'est le test qui donne la mesure à retenir.
+
+\textbf{Des règles précisées avant le test.} Les règles ont été complétées pendant l'apprentissage, à partir de l'entraînement et de la validation seulement. C'est le rôle de cette phase : trouver ce qui se généralise à des années jamais vues. Certains modèles sur-apprenaient : Parzen, avec les variables du passé, a une PR-AUC de 0,979 à l'entraînement et de 0,146 en validation. Une ACP placée avant réduit cet écart (0,234 et 0,164). D'autres sous-apprenaient : une logistique après une ACP à 5 composantes est plus faible des deux côtés (0,140 et 0,120) que la même logistique sans ACP (0,289 et 0,193). L'ACP lui retire trop d'information.
+
+\textbf{Un contrôle de cohérence.} Certaines étapes n'avaient donc pas été essayées sur tous les modèles. Après le test, pour information, toute la sélection a été relancée à part depuis les fichiers bruts, sur l'entraînement seul, avec les règles finales pour tous les modèles. Les 66 expériences communes ont exactement les mêmes scores. Les 21 étapes ajoutées donnent trois nouveaux candidats, loin du meilleur (0,203, 0,189 et 0,163 contre 0,225). Le modèle final est le même.
+
+\section{Résultats au test}
+\begin{table}[h]\centering
+\caption{Scores au test. Les trois dernières colonnes sont des moyennes des deux années.}\label{tab:test}
+\footnotesize
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+& PR-AUC 2023 & PR-AUC 2024 & PR-AUC & ROC-AUC & Brier\\
+\midrule
+\textbf{Modèle final} & \textbf{0,174} & \textbf{0,173} & \textbf{0,174} & \textbf{0,784} & \textbf{0,0468}\\
+Taille seule & 0,146 & 0,152 & 0,149 & 0,767 & 0,0463\\
+Hasard & 0,048 & 0,054 & 0,051 & 0,500 & 0,0485\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Contre le hasard, l'avance est nette.} L'écart de PR-AUC est de $+0{,}122$, avec un intervalle à 95~\% de 0,088 à 0,184. \textbf{Contre la taille seule, elle est modeste.} L'écart ($+0{,}024$) a un intervalle de $-0{,}011$ à 0,069, qui contient 0. Deux années de test ne suffisent pas à le confirmer. Ces intervalles viennent d'un bootstrap \cite{efron} de 50\,000 tirages, où un établissement garde ses deux années ensemble.
+
+\textbf{Le test est plus bas que la validation} (0,174 contre 0,225), mais proche des deux dernières années validées (figure~\ref{fig:annees}). Le modèle dépasse la taille seule chaque année.
+
+\begin{figure}[h]\centering
+\includegraphics[width=.88\linewidth]{figures/annees.pdf}
+\caption{PR-AUC année par année. Chaque modèle de validation apprend sur les années précédentes.}\label{fig:annees}
+\end{figure}
+
+\begin{figure}[h]\centering
+\includegraphics[width=.88\linewidth]{figures/precision_rappel.pdf}
+\caption{Courbes précision-rappel au test. L'axe vertical s'arrête à 0,6 pour la lisibilité.}\label{fig:pr}
+\end{figure}
+
+\textbf{La liste à suivre.} On signale chaque année les 10~\% d'établissements jugés les plus à risque, soit 280 sur deux ans (figure~\ref{fig:confusion}). Le modèle trouve 50 des 143 décrochages (35,0~\%). Parmi les signalés, 17,9~\% décrochent, contre 5,1~\% dans l'ensemble. La taille seule en trouve 43 et le hasard environ 14. L'avantage du modèle se situe en haut de la liste (figure~\ref{fig:pr}) : pour trouver les trois quarts des décrochages, il faut signaler 998 établissements avec le modèle et 970 avec la taille seule.
+
+\begin{figure}[h]\centering
+\includegraphics[width=.88\linewidth]{figures/confusion.pdf}
+\caption{Matrices de confusion au test, pour une liste de 10~\% des établissements chaque année.}\label{fig:confusion}
+\end{figure}
+
+\textbf{Les probabilités sont justes dans l'ensemble.} Sur les deux années de test, le modèle annonce 5,4~\% de décrochages en moyenne et on en observe 5,1~\%. Dans le dixième le plus à risque, il annonce 19,6~\% et on observe 17,9~\%. Les écarts sont de sens opposés ailleurs : 2,2~\% annoncés contre 0,8~\% observés dans les quatre dixièmes les moins risqués, 6,3~\% contre 8,2~\% dans les trois qui précèdent le dernier. La méthode de Platt ajuste une seule courbe, à deux paramètres, pour tous les établissements : elle ne peut pas suivre exactement chaque groupe. Ces écarts ne changent ni le classement, ni la liste à suivre, ni la PR-AUC.
+
+\textbf{Pourquoi garder ce modèle ?} Il a été choisi en validation, où il est premier à la fois en PR-AUC (0,225) et en décrochages trouvés (156 sur 383). Les 13 autres candidats ont été évalués lors du même lancement du test, pour information. Au test, aucun ne fait nettement mieux : les 11 premiers ont une PR-AUC de 0,174 à 0,192 et trouvent entre 46 et 53 des 143 décrochages (annexe, tableau~\ref{tab:candidats}). Le modèle final est 11\textsuperscript{e} en PR-AUC, avec 50 décrochages trouvés. Le bagging, premier au test, en trouve un de plus ; le gradient boosting, deuxième, un de moins. La PR-AUC résume tout le classement, alors que la liste n'en garde que le haut. Ces écarts de PR-AUC sont plus petits que l'incertitude du test. Des modèles très différents arrivent au même niveau, ce qui suggère une limite des données plutôt que du modèle.
+
+\section{Ce que le modèle repère et ce qu'il manque}
+\noindent
+\begin{minipage}[t]{.478\linewidth}\vspace{0pt}\centering
+\includegraphics[width=\linewidth]{figures/coefficients.pdf}
+\captionof{figure}{Les 10 plus grands coefficients (variables centrées et réduites). À droite, la variable augmente le risque estimé.}\label{fig:coef}
+\end{minipage}\hfill
+\begin{minipage}[t]{.50\linewidth}\vspace{0pt}\centering
+\captionof{table}{Profil des établissements du test. Activité en journées-équivalentes, séjour en jours (médianes).}\label{tab:profils}
+\footnotesize\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& Trouvés & Ratés & \shortstack[r]{Fausses\\alertes} & \shortstack[r]{Stables\\reconnus}\\
+\midrule
+Effectif & 50 & 93 & 230 & 2\,423\\
+Activité & 2\,757 & 6\,870 & 3\,430 & 22\,568\\
+Durée de séjour & 13,0 & 6,5 & 13,4 & 5,8\\
+Sans chirurgie & 74 \% & 52 \% & 76 \% & 35 \%\\
+Avec urgences & 0 \% & 17 \% & 7 \% & 49 \%\\
+Forte baisse passée & 52 \% & 6 \% & 47 \% & 5 \%\\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\smallskip
+
+\textbf{Les variables.} Le risque estimé diminue avec la taille et la part de l'hospitalisation partielle. Il augmente avec la durée des séjours et une évolution passée agitée (figure~\ref{fig:coef}). La variable \og part de chirurgie non définie \fg{} signale surtout des sites sans hospitalisation complète, dont le risque estimé est plus faible. Ces coefficients décrivent des associations, pas des causes. Plusieurs variables mesurent la taille et se partagent son effet.
+
+\textbf{Les établissements signalés se ressemblent}, qu'ils décrochent ou non : petits, souvent sans chirurgie, avec des séjours longs (tableau~\ref{tab:profils}). Parmi les 230 fausses alertes, 43 ont tout de même baissé de 5 à 15 points sous la référence. \textbf{Les décrochages ratés sont d'un autre type} : des établissements plus grands, dont 6~\% seulement avaient fortement baissé l'année d'avant. Les variables utilisées ne les distinguent pas clairement. Parmi les 50 trouvés, 38 sont dans le cinquième des plus petits et aucun dans les deux cinquièmes des plus grands.
+
+\textbf{L'avance sur la taille seule vient surtout des arrêts complets de l'activité MCO} : sur ces 17 cas, la PR-AUC est de 0,072 contre 0,017. Sur les baisses sans arrêt, les deux sont presque à égalité (0,147 contre 0,143).
+
+\textbf{Des informations plus fines existent hors de nos données.} Le programme de médicalisation des systèmes d'information (PMSI) décrit chaque séjour : diagnostics, actes, gravité, zone de résidence du patient. Ces données détaillées ne sont pas en accès libre \cite{cnil} et nous n'en disposons pas. Nos variables ne décrivent pas non plus les personnels et leurs spécialités, les plateaux techniques, les activités d'expertise ou la qualité des soins. Ces informations pourraient aider à repérer les décrochages ratés, ce qui reste à tester.
+
+\section{Robustesse}
+\noindent
+\begin{minipage}[t]{.50\linewidth}\vspace{0pt}\centering
+\includegraphics[width=\linewidth]{figures/definitions.pdf}
+\captionof{figure}{PR-AUC au test, 15 définitions de la cible.}\label{fig:definitions}
+\end{minipage}\hfill
+\begin{minipage}[t]{.47\linewidth}\vspace{0pt}\setlength{\parskip}{.6ex}
+\textbf{La définition de la cible.} Le modèle dépasse la taille seule dans les 15 définitions, en 2023 comme en 2024 (figure~\ref{fig:definitions}). Il fait entre 2,5 et 4,2 fois mieux que le hasard. Le résultat ne dépend donc pas du seul seuil de 15 points.
+
+\textbf{Les types d'établissements.} Dans les 16 sous-groupes d'au moins 10 décrochages, la PR-AUC dépasse celle du hasard, de 1,7 à 8,6 fois. Le classement est meilleur dans le public que dans le privé lucratif (tableau~\ref{tab:groupes}). À taille comparable, il est moins précis que dans l'ensemble, car une partie de l'information vient de la taille.
+\end{minipage}
+\smallskip
+
+\textbf{Le Covid.} Sur les deux passages tenus à part, la PR-AUC moyenne vaut 0,233, contre 0,205 pour la taille seule et 0,090 pour le hasard. La taille seule fait légèrement mieux sur 2020$\to$2021 (0,226 contre 0,217).
+
+\begin{table}[H]\centering
+\caption{Modèle final par statut et par taille, au test. Les cinquièmes de taille sont définis sur l'entraînement.}\label{tab:groupes}
+\footnotesize
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Sous-groupe & Lignes & Décrochages & PR-AUC & Hasard & ROC-AUC\\
+\midrule
+Public & 1\,567 & 70 & 0,208 & 0,045 & 0,848\\
+Privé lucratif & 888 & 54 & 0,136 & 0,061 & 0,673\\
+Privé non lucratif & 341 & 19 & 0,163 & 0,056 & 0,788\\
+\midrule
+Cinquième des plus petits & 625 & 78 & 0,216 & 0,125 & 0,638\\
+Deuxième cinquième & 576 & 39 & 0,157 & 0,068 & 0,658\\
+Troisième cinquième & 544 & 15 & 0,052 & 0,028 & 0,663\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Limites et conclusion}
+\textbf{Limites.} Le test ne compte que 143 décrochages, d'où des intervalles larges. Les données sont annuelles et déclaratives : la situation financière et les projets des établissements n'y figurent pas. Le modèle trouve peu les décrochages des grands établissements. Les restructurations sont repérées par des règles, qui peuvent en manquer ou en retirer à tort.
+
+\textbf{Usage.} Le modèle classe des dossiers à examiner. Il décrit des associations : il ne dit pas pourquoi un établissement décroche, ni ce qu'il faudrait faire. En usage réel, il serait réappris chaque année et ses probabilités contrôlées.
+
+\textbf{Conclusion.} Les déclarations annuelles permettent de prévoir une partie des décrochages un an à l'avance. Une liste de 10~\% des établissements en contient environ un tiers. La taille explique l'essentiel de ce qui est prévisible, et le gain des autres variables reste à confirmer. La prochaine SAE donnera une nouvelle année de test, sans rien changer au modèle. Des données financières, ou les données de séjours du PMSI, pourraient apporter l'information qui manque.
+
+\clearpage
+\renewcommand{\refname}{Références}
+\begin{thebibliography}{9}\small\NoAutoSpacing\setlength{\itemsep}{2pt}
+\bibitem{ambroise} C. Ambroise (2026). \emph{Introduction au machine learning (M2)}, supports de cours. Université d'Évry, UMR CNRS 8071. Séances 1 (cadre et théorie de la décision), 2 (modèles paramétriques), 3 (méthodes non paramétriques), 4 (arbres de décision) et 5 (méthodes d'ensemble).
+\bibitem{brier} G. W. Brier (1950). Verification of forecasts expressed in terms of probability. \emph{Monthly Weather Review}, 78(1), 1-3.
+\bibitem{cnil} CNIL. \emph{Méthodologie de référence MR-005 : études nécessitant l'accès aux données du PMSI et/ou des RPU par les établissements de santé et les fédérations hospitalières}. \url{https://www.cnil.fr/sites/cnil/files/2024-01/mr-005.pdf}
+\bibitem{sae} DREES. \emph{Statistique annuelle des établissements de santé (SAE), bases statistiques}, 2013 à 2025. Licence Ouverte 2.0. \url{https://data.drees.solidarites-sante.gouv.fr}
+\bibitem{efron} B. Efron (1979). Bootstrap methods: another look at the jackknife. \emph{The Annals of Statistics}, 7(1), 1-26.
+\bibitem{ledoit} O. Ledoit et M. Wolf (2004). A well-conditioned estimator for large-dimensional covariance matrices. \emph{Journal of Multivariate Analysis}, 88(2), 365-411.
+\bibitem{little} R. J. A. Little (1988). A test of missing completely at random for multivariate data with missing values. \emph{Journal of the American Statistical Association}, 83(404), 1198-1202.
+\bibitem{sklearn} F. Pedregosa et al. (2011). Scikit-learn: machine learning in Python. \emph{Journal of Machine Learning Research}, 12, 2825-2830.
+\bibitem{platt} J. Platt (2000). Probabilities for SV machines. Dans \emph{Advances in Large-Margin Classifiers}, MIT Press, 61-74.
+\bibitem{saito} T. Saito et M. Rehmsmeier (2015). The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets. \emph{PLOS ONE}, 10(3), e0118432.
+\end{thebibliography}
+
+\section*{Annexe}
+\begin{table}[h]\centering
+\caption{Les 14 candidats, par PR-AUC décroissante au test. \og Trouvés \fg{} : décrochages dans la liste de 10~\%, sur 383 en validation (5 ans) et 143 au test (2 ans).}\label{tab:candidats}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Candidat & PR-AUC validation & Trouvés validation & PR-AUC test & Trouvés test\\
+\midrule
+bagging & 0,201 & 140 & 0,192 & 51\\
+gradient boosting & 0,201 & 151 & 0,190 & 49\\
+Ridge & 0,218 & 139 & 0,182 & 53\\
+logistique & 0,212 & 141 & 0,181 & 53\\
+régression linéaire & 0,216 & 148 & 0,181 & 52\\
+LDA & 0,216 & 148 & 0,181 & 52\\
+Lasso & 0,218 & 143 & 0,181 & 52\\
+ElasticNet & 0,220 & 141 & 0,180 & 52\\
+AdaBoost & 0,191 & 143 & 0,176 & 47\\
+forêt aléatoire & 0,200 & 137 & 0,174 & 46\\
+\textbf{LDA avec rétrécissement (modèle final)} & \textbf{0,225} & \textbf{156} & \textbf{0,174} & \textbf{50}\\
+ACP + Parzen & 0,164 & 126 & 0,143 & 41\\
+ACP + k plus proches voisins & 0,144 & 121 & 0,136 & 38\\
+Parzen & 0,162 & 131 & 0,116 & 35\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Pour aller plus loin.} Le dépôt contient le code, les commandes pour tout reproduire, le journal des expériences et le notebook \texttt{notebooks/rapport\_complet.ipynb}. Ce notebook détaille l'audit des données, les traitements des cases vides, les courbes ROC et la calibration au test.
+\end{document}
