@@ -1,0 +1,172 @@
+% Compilation, depuis slides/ : latexmk -pdf slides.tex
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[paperwidth=16cm,paperheight=9cm,left=.8cm,right=.8cm,top=.55cm,bottom=.75cm,footskip=.42cm]{geometry}
+\usepackage{amsmath,booktabs,graphicx,microtype,xcolor,enumitem,fancyhdr,tikz}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{arrows.meta}
+\definecolor{bleu}{HTML}{1F5FAE}\definecolor{encre}{HTML}{2B2B28}\definecolor{gris}{HTML}{6B6A64}
+\definecolor{clair}{HTML}{E8F0FA}\definecolor{orange}{HTML}{C9501F}
+\hypersetup{pdftitle={Prévoir le décrochage d'activité MCO des établissements de santé},pdfauthor={Ousmane SOUMAH, Adrien LAUZE}}
+\renewcommand{\familydefault}{\sfdefault}
+\color{encre}
+\setlength{\parindent}{0pt}\setlength{\parskip}{.5ex}
+\setlist[itemize]{leftmargin=1.1em,itemsep=.9ex,topsep=.4ex,parsep=0pt,label=\textcolor{bleu}{\textbullet}}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\scriptsize\color{gris}Décrochage d'activité MCO · O. Soumah, A. Lauze}
+\fancyfoot[R]{\scriptsize\color{gris}\thepage\,/\,15}
+\newcommand{\slide}[2]{{\Large\bfseries\color{bleu}\raggedright #1\par}\vspace{1.2ex}\vfill{#2\par}\vfill\clearpage}
+\newcommand{\retenir}[1]{\begin{center}\colorbox{clair}{\parbox{.96\linewidth}{\centering\vspace{.5ex}#1\vspace{.5ex}}}\end{center}}
+\newcommand{\fort}[1]{\textcolor{bleu}{\textbf{#1}}}
+\newcommand{\depot}{https://github.com/ousmane-soumah01/sae-decrochage-mco}
+\begin{document}
+% 1
+\thispagestyle{empty}\null\vfill
+{\huge\bfseries\color{bleu} Prévoir le décrochage d'activité\\[.3ex]des établissements de santé\par}
+\vspace{1.5ex}{\large Un an à l'avance, avec des données publiques\par}
+\vspace{4ex}Ousmane \textsc{Soumah} et Adrien \textsc{Lauze}\par
+{\small\color{gris} M2 · UE \og ML \& IA fiable \fg{} · Christophe Ambroise\\\href{\depot}{github.com/ousmane-soumah01/sae-decrochage-mco}\par}
+\vfill\clearpage
+% 2
+\slide{Peut-on prévoir un décrochage un an à l'avance ?}{%
+\textbf{Décrocher}, c'est perdre de l'activité de médecine, chirurgie et obstétrique (MCO) \fort{nettement plus vite que le reste de la France}.
+\begin{itemize}
+\item \textbf{Pourquoi un an avant ?} Pour avoir le temps de regarder la situation de près.
+\item \textbf{Ce que donne le modèle :} une liste d'établissements, du plus au moins risqué.
+\item \textbf{Ce qu'il ne donne pas :} un diagnostic, ni une cause.
+\end{itemize}
+\retenir{Il aide à choisir les dossiers à examiner en premier.}}
+% 3
+\slide{Des données publiques et une cible précise}{%
+\begin{itemize}
+\item \textbf{Source :} enquête SAE de la DREES, 2013 à 2025, soit \fort{20\,974 lignes} (un établissement, une année).
+\item \textbf{Activité :} journées d'hospitalisation complète $+\ 0{,}5\,\times$ (venues de partielle $+$ séjours de 0 jour).
+\item \textbf{Décrochage :} évolution inférieure de plus de \fort{15 points} à celle de la France, ou arrêt de l'activité MCO.
+\end{itemize}
+\retenir{De 2023 à 2024, la France fait $+1{,}42$~\% : un établissement décroche en dessous de $-13{,}58$~\%.}
+{\small\color{gris} Hors étude : les très petits sites (moins de 1\,000 journées-équivalentes). Les restructurations probables sont retirées.\par}}
+% 4
+\slide{Les petits et ceux qui baissaient déjà décrochent plus}{%
+\centering\includegraphics[width=\linewidth]{figures/profils.pdf}\par
+{\small\color{gris} Part de décrochages par cinquième d'établissements, à l'entraînement.\par}}
+% 5
+\slide{On apprend sur le passé, on évalue sur le futur}{%
+\centering\includegraphics[width=.94\linewidth]{figures/decoupage.pdf}\par
+\retenir{Le test (2023-2024) a servi \textbf{une seule fois}, après le choix du modèle.}}
+% 6
+\slide{94,9~\% de bonnes réponses, et pourtant inutile}{%
+Dire toujours \og stable \fg{} donne \fort{94,9~\%} de bonnes réponses au test\dots{} et ne trouve \textbf{aucun} des 143 décrochages.
+\begin{itemize}
+\item \textbf{Notre mesure : la PR-AUC.} Elle juge si les vrais décrochages sont en haut de la liste.
+\item \textbf{Le hasard} y obtient environ la part de décrochages : 0,051 au test.
+\item \textbf{La taille seule} est notre référence exigeante : classer les plus petits en premier.
+\end{itemize}
+\retenir{Un modèle n'est utile que s'il fait mieux que ces deux références.}}
+% 7
+\slide{Une case vide n'a pas toujours le même sens}{%
+Les lits sont déclarés au 31 décembre, l'activité sur toute l'année. Après nettoyage, il reste \fort{783 cases vides}, sur 563 des 11\,587 lignes d'entraînement.\par\vspace{1ex}
+{\centering\small\renewcommand{\arraystretch}{1.3}\begin{tabular}{@{}p{5.4cm}p{8.2cm}@{}}
+\toprule
+\textbf{Situation} & \textbf{Ce qu'on fait}\\\midrule
+Déclaré l'année d'avant & on reprend cette valeur, pour le même établissement\\
+Pas déclaré l'année d'avant non plus & médiane, avec un indicateur \og non déclaré \fg{}\\
+Ratio qui n'existe pas & laissé vide pour les arbres qui l'acceptent, sinon médiane et indicateur\\\bottomrule
+\end{tabular}\par}
+\vspace{1ex}{\small Comparée aux $k$ plus proches voisins et aux équations chaînées, cette règle est simple et au moins aussi bonne.\par}}
+% 8
+\slide{19 modèles, les mêmes règles pour tous}{%
+{\centering\begin{tikzpicture}[b/.style={fill=clair,rounded corners=2pt,minimum width=2.75cm,minimum height=1.35cm,align=center},x=3.75cm]
+\foreach \i/\n/\t in {0/19/modèles,1/77/expériences,2/14/candidats,3/1/modèle final}
+ \node[b] (n\i) at (\i,0) {{\Large\bfseries\color{bleu}\n}\\{\small\t}};
+\foreach \i/\j in {0/1,1/2,2/3} \draw[-{Latex},thick,gris] (n\i)--(n\j);
+\end{tikzpicture}\par}\vspace{1ex}
+\begin{itemize}
+\item \textbf{Garder un ajout} (réglages, variables du passé, calibration) : il gagne sur au moins 4 années de validation sur 5.
+\item \textbf{Être candidat :} battre la taille seule et le hasard.
+\item \textbf{Être choisi :} la meilleure PR-AUC ; presque à égalité, le plus simple.
+\end{itemize}
+{\small\color{gris} Surapprentissage : Parzen avec le passé, 0,979 à l'entraînement et 0,146 en validation.\par}}
+% 9
+\slide{En validation, un modèle linéaire arrive premier}{%
+{\centering\small\begin{tabular}{@{}llrr@{}}
+\toprule
+Famille & Meilleur candidat & PR-AUC & ROC-AUC\\\midrule
+\textbf{Paramétriques} & \textbf{LDA avec rétrécissement} & \textbf{0,225} & \textbf{0,791}\\
+Régularisés & ElasticNet & 0,220 & 0,788\\
+Base & régression linéaire & 0,216 & 0,782\\
+Arbres & gradient boosting & 0,201 & 0,792\\
+Locaux & ACP + Parzen & 0,164 & 0,759\\\midrule
+\textit{Référence} & \textit{taille seule} & 0,131 & 0,750\\\bottomrule
+\end{tabular}\par}\vspace{1.2ex}
+\begin{itemize}
+\item \textbf{Le rétrécissement} stabilise le modèle : beaucoup de variables mesurent la taille.
+\item \textbf{Les variables du passé} apportent le plus grand gain : 0,188 $\to$ 0,225.
+\end{itemize}}
+% 10
+\slide{Au test : net contre le hasard, modeste contre la taille}{%
+\centering\includegraphics[width=\linewidth]{figures/resultat.pdf}\par\vspace{.8ex}
+\retenir{\textbf{3,4 fois} le hasard. Contre la taille, l'intervalle contient 0 : \textbf{à confirmer}.}}
+% 11
+\slide{Pourquoi garder ce modèle, 11\textsuperscript{e} sur 14 au test ?}{%
+{\centering\small\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Validation} & \multicolumn{2}{c}{Test}\\\cmidrule(lr){2-3}\cmidrule(l){4-5}
+& PR-AUC & Trouvés / 383 & PR-AUC & Trouvés / 143\\\midrule
+\textbf{Modèle final} & \textbf{0,225} & \textbf{156} & \textbf{0,174} & \textbf{50}\\
+Bagging & 0,201 & 140 & 0,192 & 51\\
+Gradient boosting & 0,201 & 151 & 0,190 & 49\\
+Ridge & 0,218 & 139 & 0,182 & 53\\\bottomrule
+\end{tabular}\par}\vspace{1.2ex}
+\begin{itemize}
+\item \textbf{Le choix se fait en validation}, où il est premier. Changer après le test fausserait la mesure.
+\item \textbf{Les 11 premiers se tiennent :} 0,174 à 0,192, moins que l'incertitude du test.
+\end{itemize}
+{\small\color{gris} Des modèles très différents au même niveau : la limite vient plutôt des données.\par}}
+% 12
+\slide{Une liste de 10~\% contient un tiers des décrochages}{%
+\centering\includegraphics[width=\linewidth]{figures/liste.pdf}\par\vspace{.6ex}
+\retenir{Parmi les 280 signalés en deux ans, \textbf{17,9~\%} décrochent, contre 5,1~\% dans l'ensemble.}}
+% 13
+\slide{Il repère les petits déjà en baisse, il manque les plus grands}{%
+{\centering\small\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \fort{Trouvés} & \textcolor{orange}{\textbf{Ratés}} & Fausses alertes & Stables reconnus\\\midrule
+Nombre & 50 & 93 & 230 & 2\,423\\
+Activité médiane (journées) & 2\,757 & 6\,870 & 3\,430 & 22\,568\\
+Sans chirurgie & 74~\% & 52~\% & 76~\% & 35~\%\\
+Forte baisse l'année d'avant & 52~\% & 6~\% & 47~\% & 5~\%\\\bottomrule
+\end{tabular}\par}\vspace{1.4ex}
+\begin{itemize}
+\item \textbf{Fausses alertes :} le même profil que les trouvés.
+\item \textbf{Ratés :} rien ne les annonce clairement dans nos variables.
+\item Ce sont des \textbf{associations}, pas des causes.
+\end{itemize}}
+% 14
+\slide{Le résultat tient, avec des limites claires}{%
+\begin{minipage}[c]{.50\linewidth}\includegraphics[width=\linewidth]{figures/definitions.pdf}\end{minipage}\hfill
+\begin{minipage}[c]{.46\linewidth}\small
+\textbf{\color{bleu}Ce qui tient}
+\begin{itemize}
+\item Devant la taille seule avec les 15 définitions du décrochage.
+\item Même modèle final quand tout est relancé depuis les fichiers bruts.
+\end{itemize}\vspace{1ex}
+\textbf{\color{orange}Les limites}
+\begin{itemize}
+\item 143 décrochages au test seulement.
+\item Données annuelles et déclaratives.
+\item Pas de données de séjours (PMSI) ni financières.
+\end{itemize}
+\end{minipage}}
+% 15
+\slide{Une partie des décrochages est prévisible, surtout par la taille}{%
+\begin{itemize}
+\item \textbf{Oui}, les déclarations annuelles aident : 10~\% des établissements signalés, \fort{un tiers} des décrochages trouvés.
+\item \textbf{Mais} la taille explique l'essentiel ; l'apport des autres variables reste à confirmer.
+\item \textbf{La suite :} une nouvelle année de test avec la prochaine SAE, sans changer le modèle, puis des données plus fines.
+\end{itemize}
+\retenir{Un outil pour choisir les dossiers à examiner, pas pour juger un établissement.}
+{\centering Merci. Vos questions ?\par}}
+\end{document}
