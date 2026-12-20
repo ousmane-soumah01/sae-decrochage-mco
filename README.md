@@ -6,7 +6,7 @@
 
 [![Python](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-1.7-F7931E?logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
-[![Tests](https://img.shields.io/badge/tests-277%20réussis-2EA44F?logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/tests-286%20réussis-2EA44F?logo=pytest&logoColor=white)](tests/)
 [![Licence du code](https://img.shields.io/badge/code-MIT-green)](LICENSE)
 [![Licence des données](https://img.shields.io/badge/données-Licence%20Ouverte%202.0-blue)](https://www.etalab.gouv.fr/licence-ouverte-open-licence/)
 
@@ -66,8 +66,8 @@ La PR-AUC, adaptée à une cible rare (5 % de y = 1), est la mesure principale.
 - **La liste se règle selon l'usage.** Pour trouver la moitié des décrochages, il suffit de suivre 17,7 % des établissements ; pour les trois quarts, 35,7 %.
 - **Il bat nettement le hasard** : 3,4 fois sa PR-AUC ; l'écart (+0,122) a un intervalle à 95 % [0,088 ; 0,184] qui exclut 0.
 - **Il bat aussi la taille seule** en 2023, en 2024 et sur les 15 définitions de la cible testées ; sur deux années de test, l'écart (+0,024) reste dans l'intervalle d'incertitude [−0,011 ; 0,069].
-- **Ce qu'il a appris** : les établissements repérés sont surtout petits, sans chirurgie ni urgences, avec des séjours longs, et ont déjà commencé à baisser. Les décrochages manqués touchent des établissements plus grands au passé calme : ils dépendent d'événements de l'année *t+1* absents de la SAE.
-- **La validation était plus haute que le test** (0,225 contre 0,174), comme annoncé avant le test : le modèle retenu est le meilleur de 77 essais. Au test, les 11 premiers candidats, dont E069, sont entre 0,174 et 0,192 : la limite tient aux données plus qu'au modèle.
+- **Ce qu'il a appris** : les établissements repérés sont surtout petits, sans chirurgie ni urgences, avec des séjours longs, et ont déjà commencé à baisser. Les décrochages manqués touchent des établissements plus grands au passé calme, que nos variables ne distinguent pas clairement.
+- **La validation était plus haute que le test** (0,225 contre 0,174), comme annoncé avant le test : le modèle retenu est le meilleur de 77 essais. Le test est au niveau des deux dernières années validées (0,172 en moyenne) : la baisse apparaît entre 2018 et 2021 et touche les 14 candidats, alors que la taille seule reste stable. Au test, les 11 premiers candidats, dont E069, sont entre 0,174 et 0,192 : la limite tient aux données plus qu'au modèle.
 
 <p align="center">
   <img src="resultats/09_apres_test/figures/courbe_de_gain.png" width="62%" alt="Part des décrochages trouvés selon la longueur de la liste"/>
@@ -85,7 +85,7 @@ flowchart LR
     A["19 modèles<br/>5 familles"] --> B["77 expériences<br/>journal en ajout seul"]
     B --> C["chaîne des duels<br/>niveau 1 → réglages → passé → Platt<br/>gagner sur ≥ 4 plis sur 5"]
     C --> D["14 candidats<br/>battent la taille seule<br/>et le hasard (Brier)"]
-    D --> E["E069<br/>règle d'un écart-type,<br/>puis la plus simple"]
+    D --> E["E069<br/>meilleure PR-AUC ;<br/>à moins d'une erreur type,<br/>le plus simple"]
     E --> F["test 2023-2024<br/>une seule fois"]
 ```
 
@@ -95,7 +95,7 @@ flowchart LR
 | Expériences | chaque essai garde son commit, l'empreinte de la table et ses scores pli par pli | [`journal_experiences.csv`](resultats/06_modeles/journal_experiences.csv), [`scores_par_pli.csv`](resultats/06_modeles/scores_par_pli.csv) |
 | Versions d'un modèle | une version plus élaborée ne remplace la précédente que si elle gagne en moyenne et sur au moins 4 plis sur 5 | [`diagnostic_modeles.csv`](resultats/06_modeles/tableaux/diagnostic_modeles.csv) |
 | Candidats | battre la taille seule (PR-AUC) et le hasard (Brier), en moyenne et sur au moins 4 plis sur 5 | idem |
-| Modèle final | le plus haut score ; parmi les modèles à moins d'un écart-type, le plus simple | idem, colonne `final` |
+| Modèle final | le plus haut score ; parmi les modèles à moins d'une erreur type de l'écart, calculée pli par pli, le plus simple | idem, colonne `final` |
 | Réapprentissage | contrôlé sur le pli 7 avant enregistrement ; empreinte md5 du modèle | [`resultats/07_reapprentissage/`](resultats/07_reapprentissage/) |
 | Test | lancé une seule fois ; le script refuse un second lancement, du code non commité ou un modèle modifié | [`test_fait.json`](resultats/06_test/test_fait.json) |
 
@@ -182,7 +182,7 @@ python scripts/10_modeles.py --modele <modele> --niveau 2 [--passe]            #
 python scripts/10_modeles.py --modele <modele> --niveau <n> [--passe] --platt  # calibration au bout de la chaîne
 python scripts/10_modeles.py --tableau   # table des chaînes, candidats, modèle final, étapes manquantes
 python scripts/11_reapprendre.py         # réapprentissage des candidats sur tout l'entraînement
-python -m pytest                         # 277 tests unitaires et d'intégration
+python -m pytest                         # 286 tests unitaires et d'intégration
 ```
 
 `10_modeles.py --tableau` indique, pour chaque modèle, l'étape qui manque encore à sa chaîne. Chaque script dit, en tête de fichier, ce qu'il lit et ce qu'il produit.
@@ -201,9 +201,16 @@ python scripts/15_trouves_validation.py                      # décrochages trou
 Les documents, chaque ligne depuis la racine du dépôt (LaTeX est nécessaire pour le rapport et les slides) :
 
 ```bash
-python -m nbconvert --to html --execute notebooks/rapport_complet.ipynb   # notebook complet
+python -m nbconvert --to notebook --execute --inplace notebooks/rapport_complet.ipynb   # notebook complet
+python -m nbconvert --to html --template notebooks/sommaire --no-input --TagRemovePreprocessor.enabled=True --TagRemovePreprocessor.remove_all_outputs_tags=controle notebooks/rapport_complet.ipynb   # sa version HTML
 python rapport/figures.py && cd rapport && latexmk -pdf rapport.tex       # rapport
 python slides/figures.py && cd slides && latexmk -pdf slides.tex          # slides
+```
+
+L'application lit les tableaux de `resultats/` et marche dès le téléchargement du dépôt :
+
+```bash
+streamlit run app/app.py
 ```
 
 ## Où trouver quoi
@@ -240,7 +247,7 @@ sae-decrochage-mco/
 ├── notebooks/      rapport complet, exécutable, et son export HTML
 ├── rapport/        rapport de 6 pages (PDF, LaTeX) et ses figures
 ├── slides/         slides de la soutenance (PDF, LaTeX) et leurs figures
-├── app/            application Streamlit (en cours)
+├── app/            application Streamlit : liste à suivre, modèles, robustesse
 └── docs/           décisions, nettoyage, dictionnaire
 ```
 
@@ -254,7 +261,7 @@ sae-decrochage-mco/
 - [x] Test final, lancé une seule fois, et son bilan
 - [x] Analyses après le test et reprise depuis zéro
 - [x] Rapport complet (notebook), rapport de 6 pages et slides
-- [ ] Application Streamlit
+- [x] Application Streamlit
 
 ## Licence et source
 
