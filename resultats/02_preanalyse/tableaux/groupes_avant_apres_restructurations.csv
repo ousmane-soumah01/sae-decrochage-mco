@@ -1,0 +1,5 @@
+partie,groupe,lignes,y1,part_y1_pct,restructurations,dont_compensation,lignes_evaluees,y1_evaluees,part_y1_evaluees_pct
+entrainement,groupe (2 sites ou plus),3528.0,283.0,8.02,153.0,139.0,3375.0,130.0,3.85
+entrainement,site seul,8252.0,517.0,6.27,40.0,12.0,8212.0,477.0,5.81
+test,groupe (2 sites ou plus),926.0,50.0,5.4,27.0,27.0,899.0,23.0,2.56
+test,site seul,1904.0,127.0,6.67,7.0,2.0,1897.0,120.0,6.33

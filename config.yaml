@@ -1,0 +1,122 @@
+# =============================================================================
+# Règles du projet sae-decrochage-mco
+# -----------------------------------------------------------------------------
+# Toutes les règles sont ici, et seulement ici : le code les lit, il ne les
+# réécrit jamais. Chaque règle est justifiée dans docs/decisions.md.
+# =============================================================================
+
+projet:
+  nom: sae-decrochage-mco
+  question: "Prévoir, un an à l'avance, le décrochage d'activité MCO des établissements de santé"
+  graine: 42                      # graine aléatoire commune (reproductibilité)
+
+# -----------------------------------------------------------------------------
+# Données : DREES, SAE, bases statistiques
+# -----------------------------------------------------------------------------
+donnees:
+  source: "DREES, Statistique annuelle des établissements de santé (SAE), bases statistiques"
+  licence: "Licence Ouverte v2.0 (Etalab)"
+  fichier_sources: donnees/sources_donnees_brutes.csv   # adresses et empreintes md5 des archives
+  dossier_brutes: donnees/brutes                        # archives .7z telles que distribuées
+  dossier_extraites: donnees/extraites                  # CSV des seules tables utiles
+  dossier_preparees: donnees/preparees                  # panel et table de modélisation
+  annee_debut: 2013               # refonte de la SAE : pas de série comparable avant
+  annee_fin: 2025
+  encodage_csv: cp1252            # Windows-1252
+  encodage_csv_utf8_a_partir_de: 2025   # les CSV sont en UTF-8 à partir de 2025
+  separateur_csv: ";"
+  dossier_csv: "Bases CSV"        # l'archive 2025 contient aussi « Bases CSV ancienne casse » : même contenu
+  cle: [fi, an]                   # un établissement géographique, une année
+  tables:                         # tables de la SAE utilisées
+    - ID                          # identité : statut, catégorie, département, région, groupe
+    - MCO                         # capacités et activité MCO
+    - MCOPED                      # zoom pédiatrie
+    - MCOGER                      # zoom gériatrie
+    - MCOAVC                      # zoom unité neuro-vasculaire
+    - URGENCES                    # existence d'urgences
+    - SSR                         # jusqu'en 2024 : existence d'activité SMR
+    - SMR                         # même table, renommée à partir de 2025
+
+# -----------------------------------------------------------------------------
+# Mesure de l'activité MCO, en journées-équivalentes (docs/decisions.md)
+#   activite = journées de complète + poids x (venues de partielle + séjours de 0 jour)
+# -----------------------------------------------------------------------------
+activite:
+  colonne_journees_complete: jou_mco     # journées d'hospitalisation complète
+  colonne_venues_partielle: sejhp_mco    # venues de partielle : 1 venue = 1 journée
+  colonne_sejours_0_jour: sej0_mco       # séjours de complète de 0 jour (0 journée dans jou_mco)
+  poids_partielle: 0.5
+  poids_sejours_0_jour: 0.5              # comptés comme une venue de partielle
+
+# -----------------------------------------------------------------------------
+# Périmètre (docs/decisions.md)
+# -----------------------------------------------------------------------------
+perimetre:
+  activite: MCO                          # médecine, chirurgie, obstétrique (pas SMR, PSY, HAD)
+  territoire: France                     # analyse par région ensuite (zoom Occitanie)
+  seuil_petits_etablissements: 1000      # journées-équivalentes en t : en dessous, l'établissement
+                                         # n'entre pas dans l'étude (évolutions trop instables)
+  capacite_mco_requise: true             # sans lit ni place MCO en t (fermé pendant l'année t, ou capacité
+                                         # non saisie) : hors champ ; règle connue en t (question 9)
+
+# -----------------------------------------------------------------------------
+# Cible : décrochage à un an (docs/decisions.md)
+# -----------------------------------------------------------------------------
+cible:
+  reference: moyenne_ponderee            # évolution nationale = somme(activité t+1) / somme(activité t) - 1
+  ecart_points: 15                       # décrochage si évolution < référence - 15 points
+  sortie_est_un_decrochage: true         # absent ou sans activité en t+1 => y = 1 (sauf réapparition)
+  fermeture_en_cours_est_une_sortie: true  # décrochage avec 0 lit et 0 place en t+1, plus jamais actif
+                                         # ensuite => sortie (fermeture en cours d'année ; y inchangé)
+  compensation_min: 0.5                  # restructuration probable si >= 50 % de la perte est retrouvée
+                                         # dans le groupe (ou site cité dans une fusion / scission)
+  reprise:                               # ou si un autre site reprend ses lits et places (question 7)
+    active: true
+    perte_min: 30                        # au moins 30 lits + places MCO perdus entre t et t+1
+    part_perte_min: 1.0                  # et toutes ses capacités : le site ferme (absent, ou 0 lit
+                                         # et 0 place en t+1) ; un site qui garde des lits décroche
+    tolerance_absolue: 2                 # gain du repreneur égal à la perte, à 2 près
+    tolerance_relative: 0.1              # ou à 10 % près
+    candidats_max: 6                     # au plus 6 sites dans ce cas en France (sinon : hasard)
+    part_activite_min: 0.5               # repreneur du même département, qui gagne au moins la
+                                         # moitié de l'activité perdue
+  retirer_restructurations: true         # restructurations probables retirées des lignes évaluées
+
+# -----------------------------------------------------------------------------
+# Découpage dans le temps (docs/decisions.md) : années t des passages t -> t+1
+# -----------------------------------------------------------------------------
+decoupage:
+  passages_exclus: [2019, 2020]          # passages Covid 2019->2020 et 2020->2021 : analysés à part
+  annees_test: [2023, 2024]              # test final, utilisé une seule fois
+  annees_min_entrainement: 1             # premier pli de la validation croisée : tous les plis sont
+                                         # calculés (7 plis, courbe d'apprentissage)
+  annees_min_choix_modele: 3             # le modèle est choisi sur la moyenne des plis d'au moins
+                                         # 3 années d'entraînement (5 plis)
+  plis_gagnes_min: 4                     # et n'est retenu que s'il bat la règle naïve (E002) sur la
+                                         # moyenne de tous les plis et sur au moins 4 de ces 5 plis
+
+# -----------------------------------------------------------------------------
+# Choix du modèle final (docs/decisions.md), sur la validation seulement, avant le test
+#   candidat : bat la règle naïve (decoupage.plis_gagnes_min) avec un code commité ;
+#   très proche du meilleur : écart moyen pli par pli <= ecart_types_proche x erreur type ;
+#   modèle final : le plus simple des très proches, puis le meilleur Brier.
+# -----------------------------------------------------------------------------
+choix_modele:
+  ecart_types_proche: 1                  # règle d'un écart-type (erreur type des écarts sur les 5 plis)
+  simplicite:                            # du plus simple au plus complexe ; chaque modèle une seule fois
+    - [regression_lineaire, logistique, lda, lda_retrecissement, ridge, lasso, elasticnet]   # coefficients lisibles
+    - [cart]                                                                                  # un seul arbre
+    - [bayes_naif, qda, knn, parzen, acp_knn, acp_parzen, acp_logistique]                    # densités, voisins, ACP
+    - [bagging, foret, adaboost, gradient_boosting]                                          # ensembles
+  remplacees:                            # expérience gardée au journal mais refaite : elle n'est plus candidate
+    E014: E022                           # Lasso sans graine -> Lasso reproductible (05/12/2026)
+    E015: E023                           # ElasticNet sans graine -> ElasticNet reproductible (05/12/2026)
+    E058: E067                           # logistique + Platt, logit borné par rétrécissement (05/12/2026)
+    E059: E068                           # LDA + Platt, logit borné par rétrécissement (05/12/2026)
+    E060: E069                           # LDA avec rétrécissement + Platt, logit borné par rétrécissement (05/12/2026)
+    E061: E070                           # Ridge + Platt, logit borné par rétrécissement (05/12/2026)
+    E062: E071                           # Lasso + Platt, logit borné par rétrécissement (05/12/2026)
+    E063: E072                           # ElasticNet + Platt, logit borné par rétrécissement (05/12/2026)
+    E064: E073                           # Parzen + Platt, logit borné par rétrécissement (05/12/2026)
+    E065: E074                           # ACP + k voisins + Platt, logit borné par rétrécissement (05/12/2026)
+    E066: E075                           # ACP + Parzen + Platt, logit borné par rétrécissement (05/12/2026)

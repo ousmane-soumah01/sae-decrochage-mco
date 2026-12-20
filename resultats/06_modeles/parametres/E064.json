@@ -1,0 +1,61 @@
+[
+ {
+  "pli": 1,
+  "annee_validee": 2014,
+  "platt": "entraînement d'une seule année : score brut"
+ },
+ {
+  "pli": 2,
+  "annee_validee": 2015,
+  "platt": {
+   "a": 0.0023859759337966227,
+   "b": -2.8028170067847564,
+   "lignes_hors_echantillon": 1473
+  }
+ },
+ {
+  "pli": 3,
+  "annee_validee": 2016,
+  "platt": {
+   "a": 0.02030547282211481,
+   "b": -2.633276880879085,
+   "lignes_hors_echantillon": 2932
+  }
+ },
+ {
+  "pli": 4,
+  "annee_validee": 2017,
+  "platt": {
+   "a": 0.025102611893938264,
+   "b": -2.5617376174228497,
+   "lignes_hors_echantillon": 4386
+  }
+ },
+ {
+  "pli": 5,
+  "annee_validee": 2018,
+  "platt": {
+   "a": 0.03357009641117408,
+   "b": -2.4681185576551683,
+   "lignes_hors_echantillon": 5835
+  }
+ },
+ {
+  "pli": 6,
+  "annee_validee": 2021,
+  "platt": {
+   "a": 0.04173331201167225,
+   "b": -2.410339670650075,
+   "lignes_hors_echantillon": 7273
+  }
+ },
+ {
+  "pli": 7,
+  "annee_validee": 2022,
+  "platt": {
+   "a": 0.04965102158994605,
+   "b": -2.3011591585968327,
+   "lignes_hors_echantillon": 8681
+  }
+ }
+]

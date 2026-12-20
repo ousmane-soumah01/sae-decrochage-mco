@@ -1,0 +1,6 @@
+variable,spearman_avec_log_activite,auc_toutes,auc_decrochages,auc_sorties
+- ecart_passe,-0.0674,0.6237,0.6111,0.7161
+ecart_passe_abs,-0.4156,0.7071,0.6985,0.7697
+- ecart_capacites_passe,0.0368,0.5583,0.5579,0.5616
+|ecart_capacites_passe|,0.3496,0.4769,0.4824,0.4368
+- log_activite,-1.0,0.7541,0.7467,0.8086
