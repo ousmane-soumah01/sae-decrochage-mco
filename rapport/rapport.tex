@@ -96,7 +96,7 @@ Part (\%) & 5,5 & 5,4 & 4,2 & 5,2 & 5,1 & 4,6 & 6,4 & 5,5 & 4,8 & 5,4 & 7,9 & 10
 
 \textbf{Les cases vides.} Les lits et les places sont déclarés au 31 décembre, alors que l'activité couvre toute l'année. Un établissement peut donc avoir une activité sans capacité déclarée. C'est le cas de 783 cases, sur 563 des 11\,587 lignes d'entraînement. Elles ne sont pas réparties au hasard (test de Little \cite{little}, $p < 0{,}001$). Trois règles s'appliquent. \emph{D'abord, la valeur de l'année d'avant du même établissement}, si elle est déclarée (267 cases). Les capacités changent peu : pour les lits de médecine, l'écart d'une année à l'autre ne dépasse pas 10~\% dans 88~\% des cas. Cette valeur est propre à l'établissement et déjà connue au moment de prédire. \emph{Sinon, la médiane et un indicateur \og non déclaré \fg{}} (516 cases). La médiane seule donnerait la même valeur à une clinique et à un grand hôpital. L'indicateur permet au modèle de tenir compte de l'absence de déclaration. \emph{Un ratio qui n'existe pas}, comme la durée de séjour d'un site sans séjour, n'est pas une donnée manquante. Les modèles à arbres qui acceptent les cases vides la gardent telle quelle. Les autres reçoivent la médiane et un indicateur.
 
-\emph{Les autres traitements} ont été comparés avec une régression logistique, sur 7 années de validation. La règle retenue a la meilleure PR-AUC (0,186) et dépasse la médiane avec indicateur (0,182) sur 6 années sur 7. Les $k$ plus proches voisins et les équations chaînées font à peine mieux que cette médiane (0,182 aussi) et demandent un modèle de plus. Garder les seules lignes complètes donne 0,167.
+\emph{Les autres traitements} ont été comparés avec une régression logistique, sur 7 années de validation. La règle retenue a la meilleure PR-AUC (0,1865) et dépasse la médiane avec indicateur (0,1815) sur 6 années sur 7. Les $k$ plus proches voisins (0,1825) et les équations chaînées (0,1824) font à peine mieux que cette médiane et demandent un modèle de plus. Garder les seules lignes complètes donne 0,1666.
 
 \textbf{Les modèles.} Nous comparons 19 modèles de 5 familles, en 77 expériences. La plupart viennent du cours \cite{ambroise}. Ils sont programmés avec \texttt{scikit-learn} \cite{sklearn}. Quatorze sont candidats ; le tableau~\ref{tab:validation} montre le meilleur de chaque famille.
 
@@ -203,14 +203,14 @@ Forte baisse passée & 52 \% & 6 \% & 47 \% & 5 \%\\
 
 \section{Robustesse}
 \noindent
-\begin{minipage}[t]{.50\linewidth}\vspace{0pt}\centering
+\begin{minipage}[t]{.46\linewidth}\vspace{0pt}\centering
 \includegraphics[width=\linewidth]{figures/definitions.pdf}
 \captionof{figure}{PR-AUC au test, 15 définitions de la cible.}\label{fig:definitions}
 \end{minipage}\hfill
-\begin{minipage}[t]{.47\linewidth}\vspace{0pt}\setlength{\parskip}{.6ex}
-\textbf{La définition de la cible.} Le modèle dépasse la taille seule dans les 15 définitions, en 2023 comme en 2024 (figure~\ref{fig:definitions}). Il fait entre 2,5 et 4,2 fois mieux que le hasard. Le résultat ne dépend donc pas du seul seuil de 15 points. Une définition, \og fermeture en cours d'année \fg{}, change le type du décrochage et non la cible : ses scores sont ceux de la définition retenue.
+\begin{minipage}[t]{.51\linewidth}\vspace{0pt}\setlength{\parskip}{.6ex}
+\textbf{La définition de la cible.} Le modèle dépasse la taille seule dans les 15 définitions, en 2023 comme en 2024 (figure~\ref{fig:definitions}). Il fait entre 2,5 et 4,2 fois mieux que le hasard. Le résultat ne dépend donc pas du seul seuil de 15 points. Une définition, \og fermeture en cours d'année \fg{}, change le type du décrochage et non la cible : ses scores sont donc les mêmes.
 
-\textbf{Les types d'établissements.} Dans les 16 sous-groupes d'au moins 10 décrochages, la PR-AUC dépasse celle du hasard, de 1,7 à 8,6 fois. Le classement est meilleur dans le public que dans le privé lucratif (tableau~\ref{tab:groupes}). À taille comparable, il est moins précis que dans l'ensemble, car une partie de l'information vient de la taille.
+\textbf{Les types d'établissements.} Dans les 16 groupes d'au moins 10 décrochages (3 catégories, 3 statuts, 3 classes de taille, 7 régions), la PR-AUC dépasse celle du hasard, de 1,7 à 8,6 fois. Le classement est meilleur dans le public que dans le privé lucratif (tableau~\ref{tab:groupes}). À taille comparable, il est moins précis que dans l'ensemble, car une partie de l'information vient de la taille.
 \end{minipage}
 \smallskip
 
