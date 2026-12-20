@@ -7793,7 +7793,20 @@ a.anchor-link {
     white-space: normal;
   }
 </style>
-<!-- End of mermaid configuration --></head>
+<!-- End of mermaid configuration -->
+<style>
+body.jp-Notebook { max-width: none; }
+main { max-width: 980px; margin: 0 auto !important; }
+#sommaire { position: fixed; top: 24px; left: 20px; width: 250px; max-height: calc(100vh - 48px); overflow-y: auto;
+  font: 14px/1.4 system-ui, sans-serif; border: 1px solid #dfe3e8; border-radius: 6px; padding: 10px 0; background: #fff; }
+#sommaire a { display: block; padding: 5px 14px; color: #2b2b28; text-decoration: none; }
+#sommaire a.sous { display: none; padding: 3px 14px 3px 28px; font-size: 13px; color: #55544e; }
+#sommaire a.sous.ouvert { display: block; }
+#sommaire a:hover { background: #f2f5f9; }
+#sommaire a.actif { background: #1f5fae; color: #fff; }
+@media (min-width: 1250px) { main { margin-left: max(290px, calc((100vw - 980px) / 2)) !important; } }
+@media (max-width: 1249px), print { #sommaire { display: none; } }
+</style></head>
 <body class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light">
 <main>
 <div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=cellule-00">
@@ -7818,6 +7831,44 @@ a.anchor-link {
 <p><strong>Méthode.</strong> Le découpage suit le temps : les modèles apprennent sur le passé et sont validés sur l'année suivante. 19 modèles de 5 familles sont comparés à deux références, le hasard et la taille seule. Le modèle final est une analyse discriminante linéaire avec rétrécissement, choisie en validation. Le test (2023-2024) a été lancé une seule fois.</p>
 <p><strong>Résultats.</strong> Au test, la PR-AUC vaut 0,174 (intervalle à 95 % : 0,136 à 0,238), soit 3,4 fois celle du hasard (0,051). En suivant chaque année les 10 % d'établissements jugés les plus à risque, on trouve 50 des 143 décrochages, contre environ 14 au hasard. La taille seule atteint 0,149 et en trouve 43 ; son écart avec le modèle final (+0,024) a un intervalle de −0,011 à 0,069, qui contient 0.</p>
 <p><strong>Conclusion.</strong> Le modèle sert à resserrer une liste d'établissements à suivre. Il ne pose pas de diagnostic sur un établissement donné.</p>
+<h3 id="Le-projet-en-bref">Le projet en bref<a class="anchor-link" href="#Le-projet-en-bref">¶</a></h3><table>
+<thead>
+<tr>
+<th style="text-align:left"></th>
+<th style="text-align:left"></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Données</strong></td>
+<td style="text-align:left">SAE de la DREES, 2013 à 2025, toute la France</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Unité</strong></td>
+<td style="text-align:left">un établissement et une année <em>t</em></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Cible</strong></td>
+<td style="text-align:left">décrocher entre <em>t</em> et <em>t+1</em> : évoluer plus de 15 points en dessous de la France, ou arrêter l'activité MCO</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Protocole</strong></td>
+<td style="text-align:left">entraînement 2013-2018, 2021 et 2022, avec 5 plis de validation ; test 2023-2024, lancé une seule fois</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Modèles</strong></td>
+<td style="text-align:left">19 modèles de 5 familles, 77 expériences</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Modèle final</strong></td>
+<td style="text-align:left">LDA avec rétrécissement, variables du passé, calibration de Platt (E069)</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Résultat au test</strong></td>
+<td style="text-align:left">PR-AUC de 0,174, contre 0,149 pour la taille seule et 0,051 pour le hasard</td>
+</tr>
+</tbody>
+</table>
 </div>
 </div>
 </div>
@@ -8614,7 +8665,7 @@ a.anchor-link {
 </table>
 <p>Un ajout est gardé s'il gagne en moyenne <strong>et</strong> sur au moins 4 plis sur 5. Sinon, la version plus simple reste. Si le passé est gardé, le duel des réglages est refait avec lui.</p>
 <p><strong>2. Les candidats.</strong> La version qui sort de la chaîne est candidate si elle bat la règle naïve en PR-AUC et le hasard en score de Brier, chaque fois en moyenne et sur au moins 4 plis sur 5.</p>
-<p><strong>3. Le modèle final.</strong> On prend la meilleure PR-AUC. Si d'autres candidats sont à moins d'une erreur type, on choisit le plus simple d'entre eux, puis le meilleur score de Brier.</p>
+<p><strong>3. Le modèle final.</strong> On prend la meilleure PR-AUC. Si d'autres candidats sont à moins d'une erreur type, on choisit le plus simple d'entre eux, puis le meilleur score de Brier. Cette erreur type est celle de l'<strong>écart</strong> entre les deux modèles, calculé pli par pli : les deux sont jugés sur les mêmes années, ce qui retire le bruit commun d'une année difficile.</p>
 <h3 id="6.3-Ce-que-la-validation-montre">6.3 Ce que la validation montre<a class="anchor-link" href="#6.3-Ce-que-la-validation-montre">¶</a></h3><p><strong>Les variables du passé apportent le plus grand gain.</strong> Pour la LDA avec rétrécissement, la PR-AUC passe de 0,188 à 0,225, avec un gain sur chacun des 5 plis. Les réglages par grille apportent beaucoup moins : le plus souvent, les réglages fixes sont gardés.</p>
 <p><strong>La calibration corrige les probabilités.</strong> La LDA classe bien, mais ses probabilités brutes sont trop extrêmes. La méthode de Platt les corrige sans changer l'ordre des établissements. Le score de Brier passe de 0,0536 à 0,0473, sous celui du hasard (0,0508).</p>
 <p>Au total, 14 modèles sur 19 sont candidats.</p>
@@ -9018,12 +9069,116 @@ a.anchor-link {
 </div>
 </div>
 </div>
-<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=cellule-48">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=c048x">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>Le test est plus bas que la validation (0,174 contre 0,225), comme annoncé dans la partie 6. Il est proche des deux dernières années validées : 0,193 en 2021 et 0,151 en 2022.</p>
+<p>Le test est plus bas que la validation (0,174 contre 0,225), comme annoncé dans la partie 6. Il est au niveau des deux dernières années validées : 0,193 en 2021 et 0,151 en 2022, soit 0,172 en moyenne.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noInput" id="cell-id=c049x">
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output" data-mime-type="text/html" tabindex="0">
+<p><b>Tableau 10.</b> PR-AUC année par année. 2014 et 2015 (plis 1 et 2, un ou deux ans d'apprentissage) ne comptent pas dans le choix ; 2023 et 2024 sont le test.</p><style>.t10 th:nth-child(1), .t10 td:nth-child(1) {text-align: left !important}</style><table border="1" class="dataframe t10">
+<thead>
+<tr style="text-align: right;">
+<th></th>
+<th>2014</th>
+<th>2015</th>
+<th>2016</th>
+<th>2017</th>
+<th>2018</th>
+<th>2021</th>
+<th>2022</th>
+<th>2023</th>
+<th>2024</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><b>Modèle final</b></td>
+<td>0,183</td>
+<td>0,173</td>
+<td>0,267</td>
+<td>0,229</td>
+<td>0,286</td>
+<td>0,193</td>
+<td>0,151</td>
+<td>0,174</td>
+<td>0,173</td>
+</tr>
+<tr>
+<td>Taille seule</td>
+<td>0,154</td>
+<td>0,119</td>
+<td>0,136</td>
+<td>0,115</td>
+<td>0,133</td>
+<td>0,147</td>
+<td>0,126</td>
+<td>0,146</td>
+<td>0,152</td>
+</tr>
+<tr>
+<td>Hasard</td>
+<td>0,054</td>
+<td>0,042</td>
+<td>0,052</td>
+<td>0,051</td>
+<td>0,046</td>
+<td>0,064</td>
+<td>0,055</td>
+<td>0,048</td>
+<td>0,054</td>
+</tr>
+<tr>
+<td><i>Avance sur la taille</i></td>
+<td>0,029</td>
+<td>0,054</td>
+<td>0,132</td>
+<td>0,114</td>
+<td>0,153</td>
+<td>0,046</td>
+<td>0,025</td>
+<td>0,028</td>
+<td>0,021</td>
+</tr>
+</tbody>
+</table><p><small>Source : <code>resultats/06_modeles/scores_par_pli.csv</code> et <code>06_test/tableaux/scores_test.csv</code></small></p>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=c050x">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p><strong>La baisse apparaît avant le test.</strong> Elle se situe entre 2018 et 2021 et touche les 14 candidats, à des degrés divers : de 0,261 à 0,172 pour le modèle final entre 2016-2018 et 2021-2022, de 0,210 à 0,187 pour le gradient boosting. La taille seule reste stable. C'est donc l'apport des autres variables qui diminue : l'avance sur la taille passe de 0,13 en 2016-2018 à 0,03 en 2021-2024.</p>
+<p><strong>Une partie vient des variables du passé.</strong> Le gain qu'elles apportent à la LDA recule de 0,056 à 0,010, soit environ la moitié de la baisse. Sans elles, la LDA baisse aussi, de 0,205 à 0,163.</p>
+<p><strong>Le Covid est une explication possible, non établie.</strong> Trois points invitent à la prudence :</p>
+<ul>
+<li>en 2014 et 2015, avec peu d'années d'apprentissage, la PR-AUC était déjà de 0,183 et 0,173 ;</li>
+<li>2018 est une année très favorable, car les arrêts complets d'activité y sont bien classés. Sur les seules baisses sans arrêt, le recul est plus petit : de 0,201 à 0,159 ;</li>
+<li>il n'y a que quatre années après la crise, et entre 67 et 90 décrochages par an.</li>
+</ul>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs jp-mod-noInput celltag_controle" id="cell-id=c051x">
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=c052x">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h3 id="7.2-La-liste-des-%C3%A9tablissements-%C3%A0-suivre">7.2 La liste des établissements à suivre<a class="anchor-link" href="#7.2-La-liste-des-%C3%A9tablissements-%C3%A0-suivre">¶</a></h3><p>Dans l'usage prévu, on ne fixe pas un seuil de probabilité. On suit les établissements jugés les plus à risque. Les matrices de confusion correspondent à une liste de 10 % des établissements chaque année, soit 280 sur deux ans.</p>
 </div>
 </div>
@@ -9063,7 +9218,7 @@ a.anchor-link {
 </div>
 <div class="jp-OutputArea-child">
 <div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output" data-mime-type="text/html" tabindex="0">
-<p><b>Tableau 10.</b> Établissements à signaler pour trouver une part donnée des décrochages, sur 2 796.</p><style>.t10 th:nth-child(1), .t10 td:nth-child(1) {text-align: left !important}</style><table border="1" class="dataframe t10">
+<p><b>Tableau 11.</b> Établissements à signaler pour trouver une part donnée des décrochages, sur 2 796.</p><style>.t11 th:nth-child(1), .t11 td:nth-child(1) {text-align: left !important}</style><table border="1" class="dataframe t11">
 <thead>
 <tr style="text-align: right;">
 <th>Classement</th>
@@ -9117,7 +9272,8 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>Dans le dixième le plus à risque, le modèle annonce 19,6 % de décrochages en moyenne et on en observe 17,9 %. Il surestime un peu le risque des établissements les plus sûrs. Le score de Brier (0,0468) est légèrement meilleur que celui du hasard (0,0485) et voisin de celui de la taille seule (0,0463).</p>
+<p>Dans le dixième le plus à risque, le modèle annonce 19,6 % de décrochages en moyenne et on en observe 17,9 %. Ailleurs, il surestime le risque des quatre dixièmes les moins risqués (2,2 % annoncés, 0,8 % observés) et sous-estime celui des trois dixièmes qui précèdent le dernier (6,3 % annoncés, 8,2 % observés). La méthode de Platt ajuste une seule courbe, à deux paramètres, pour tous les établissements : elle ne peut pas suivre exactement chaque groupe. Ces écarts ne changent ni le classement, ni la liste à suivre, ni la PR-AUC.</p>
+<p>Le score de Brier (0,0468) est légèrement meilleur que celui du hasard (0,0485) et voisin de celui de la taille seule (0,0463).</p>
 <h3 id="7.4-Les-autres-candidats,-pour-information">7.4 Les autres candidats, pour information<a class="anchor-link" href="#7.4-Les-autres-candidats,-pour-information">¶</a></h3><p>Les 13 autres candidats ont été évalués lors du même lancement. Ces scores ne changent pas le choix du modèle, fait avant le test.</p>
 </div>
 </div>
@@ -9129,7 +9285,7 @@ a.anchor-link {
 <div class="jp-OutputArea jp-Cell-outputArea">
 <div class="jp-OutputArea-child">
 <div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output" data-mime-type="text/html" tabindex="0">
-<p><b>Tableau 11.</b> Les 14 candidats au test, par PR-AUC décroissante. « Trouvés » : sur 143, avec une liste de 10 %.</p><style>.t11 th:nth-child(1), .t11 td:nth-child(1) {text-align: left !important}</style><table border="1" class="dataframe t11">
+<p><b>Tableau 12.</b> Les 14 candidats au test, par PR-AUC décroissante. « Trouvés » : sur 143, avec une liste de 10 %.</p><style>.t12 th:nth-child(1), .t12 td:nth-child(1) {text-align: left !important}</style><table border="1" class="dataframe t12">
 <thead>
 <tr style="text-align: right;">
 <th>Candidat</th>
@@ -9272,7 +9428,7 @@ a.anchor-link {
 <li><strong>La taille</strong> a le plus grand coefficient : plus l'établissement est grand, plus le risque estimé est faible.</li>
 <li><strong>Des séjours longs</strong> augmentent le risque, une part élevée d'hospitalisation partielle le diminue.</li>
 <li><strong>Une évolution passée agitée</strong> l'augmente, surtout s'il s'agit d'une baisse d'activité ou de capacités.</li>
-<li><code>vide_part_journees_chi</code> signale surtout des sites sans hospitalisation complète, pour lesquels ce ratio n'existe pas. Leur risque estimé est plus faible.</li>
+<li><code>vide_part_journees_chi</code> vaut 1 quand la part de chirurgie ne se calcule pas, faute de journées d'hospitalisation complète. Elle signale surtout des sites qui ne font que de l'hospitalisation partielle, dont le risque estimé est plus faible.</li>
 </ul>
 <p>Ces coefficients décrivent ce que le modèle utilise, et non des causes. Plusieurs variables mesurent la taille et se partagent son effet : leur signe, pris isolément, s'interprète avec prudence.</p>
 <h3 id="8.2-D%C3%A9crochages-trouv%C3%A9s,-rat%C3%A9s-et-fausses-alertes">8.2 Décrochages trouvés, ratés et fausses alertes<a class="anchor-link" href="#8.2-D%C3%A9crochages-trouv%C3%A9s,-rat%C3%A9s-et-fausses-alertes">¶</a></h3><p>Pour information, les établissements sont répartis selon la matrice de confusion du modèle final (liste de 10 %).</p>
@@ -9286,7 +9442,7 @@ a.anchor-link {
 <div class="jp-OutputArea jp-Cell-outputArea">
 <div class="jp-OutputArea-child">
 <div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output" data-mime-type="text/html" tabindex="0">
-<p><b>Tableau 12.</b> Profil des établissements du test selon le résultat du modèle final.</p><style>.t12 th:nth-child(1), .t12 td:nth-child(1) {text-align: left !important}</style><table border="1" class="dataframe t12">
+<p><b>Tableau 13.</b> Profil des établissements du test selon le résultat du modèle final.</p><style>.t13 th:nth-child(1), .t13 td:nth-child(1) {text-align: left !important}</style><table border="1" class="dataframe t13">
 <thead>
 <tr style="text-align: right;">
 <th>Caractéristique</th>
@@ -9401,7 +9557,7 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
-<p>Le modèle final dépasse la taille seule dans les 15 définitions, en 2023 comme en 2024. Il fait entre 2,5 et 4,2 fois mieux que le hasard. L'avance sur la taille seule va de 0,019 à 0,069. Le résultat ne dépend donc pas d'un seuil particulier. Aucun intervalle de confiance n'a été calculé pour ces variantes.</p>
+<p>Le modèle final dépasse la taille seule dans les 15 définitions, en 2023 comme en 2024. Il fait entre 2,5 et 4,2 fois mieux que le hasard. L'avance sur la taille seule va de 0,019 à 0,069. Le résultat ne dépend donc pas d'un seuil particulier. Aucun intervalle de confiance n'a été calculé pour ces variantes. « Fermeture en cours d'année » change le type du décrochage et non la cible : ses scores sont donc ceux de la définition retenue.</p>
 <h3 id="9.2-Les-types-d'%C3%A9tablissements">9.2 Les types d'établissements<a class="anchor-link" href="#9.2-Les-types-d'%C3%A9tablissements">¶</a></h3><p>Le modèle doit fonctionner pour des établissements différents. Les sous-groupes d'au moins 10 décrochages sont au nombre de 16 : catégories, statuts, tailles et régions.</p>
 </div>
 </div>
@@ -9413,7 +9569,7 @@ a.anchor-link {
 <div class="jp-OutputArea jp-Cell-outputArea">
 <div class="jp-OutputArea-child">
 <div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output" data-mime-type="text/html" tabindex="0">
-<p><b>Tableau 13.</b> Modèle final par statut et par taille, au test. Les cinquièmes de taille sont définis sur l'entraînement.</p><style>.t13 th:nth-child(1), .t13 td:nth-child(1) {text-align: left !important}</style><table border="1" class="dataframe t13">
+<p><b>Tableau 14.</b> Modèle final par statut et par taille, au test. Les cinquièmes de taille sont définis sur l'entraînement.</p><style>.t14 th:nth-child(1), .t14 td:nth-child(1) {text-align: left !important}</style><table border="1" class="dataframe t14">
 <thead>
 <tr style="text-align: right;">
 <th>Sous-groupe</th>
@@ -9497,7 +9653,7 @@ a.anchor-link {
 <div class="jp-OutputArea jp-Cell-outputArea">
 <div class="jp-OutputArea-child">
 <div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output" data-mime-type="text/html" tabindex="0">
-<p><b>Tableau 14.</b> PR-AUC sur les passages Covid.</p><style>.t14 th:nth-child(1), .t14 td:nth-child(1) {text-align: left !important}</style><table border="1" class="dataframe t14">
+<p><b>Tableau 15.</b> PR-AUC sur les passages Covid.</p><style>.t15 th:nth-child(1), .t15 td:nth-child(1) {text-align: left !important}</style><table border="1" class="dataframe t15">
 <thead>
 <tr style="text-align: right;">
 <th>Modèle</th>
@@ -9551,6 +9707,7 @@ a.anchor-link {
 <div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
 <h2 id="10.-Limites-et-suite">10. Limites et suite<a class="anchor-link" href="#10.-Limites-et-suite">¶</a></h2><ul>
 <li><strong>Le test est court.</strong> Deux années et 143 décrochages donnent des intervalles larges. L'avance sur la taille seule reste à confirmer.</li>
+<li><strong>La PR-AUC est plus basse depuis 2021.</strong> Pour les prochaines années, 0,17 est un repère plus prudent que 0,225.</li>
 <li><strong>Les données sont annuelles et déclaratives.</strong> Les tables utilisées décrivent les capacités, l'activité et les services. La situation financière et les projets de l'établissement n'y figurent pas. Un événement de l'année <em>t+1</em> ne peut pas s'y lire.</li>
 <li><strong>Les grands établissements sont peu couverts.</strong> Leurs décrochages sont rares et le modèle les trouve peu.</li>
 <li><strong>Les restructurations sont repérées par des règles.</strong> Certaines peuvent échapper à ces règles, d'autres être retirées à tort.</li>
@@ -9581,13 +9738,57 @@ a.anchor-link {
 <li>Platt, J. (2000). Probabilities for SV machines. Dans <em>Advances in Large-Margin Classifiers</em>, MIT Press, 61-74. <a href="https://doi.org/10.7551/mitpress/1113.003.0008">https://doi.org/10.7551/mitpress/1113.003.0008</a></li>
 <li>Saito, T. et Rehmsmeier, M. (2015). The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets. <em>PLOS ONE</em>, 10(3), e0118432. <a href="https://doi.org/10.1371/journal.pone.0118432">https://doi.org/10.1371/journal.pone.0118432</a></li>
 </ul>
+<h2 id="Glossaire">Glossaire<a class="anchor-link" href="#Glossaire">¶</a></h2><ul>
+<li><strong>Décrochage</strong> : évolution de l'activité MCO plus de 15 points en dessous de celle de la France, ou arrêt de cette activité.</li>
+<li><strong>Journée-équivalente</strong> : une journée d'hospitalisation complète, ou deux venues de partielle ou séjours de 0 jour.</li>
+<li><strong>Restructuration probable</strong> : baisse qui s'explique par un déplacement de l'activité vers un autre site ; elle est retirée de l'étude.</li>
+<li><strong>PR-AUC</strong> : aire sous la courbe précision-rappel. Elle vaut environ la part de décrochages pour le hasard, et 1 pour un classement parfait.</li>
+<li><strong>ROC-AUC</strong> : probabilité qu'un établissement qui décroche soit classé avant un établissement stable.</li>
+<li><strong>Score de Brier</strong> : écart quadratique moyen entre la probabilité annoncée et ce qui est observé ; plus il est bas, mieux c'est.</li>
+<li><strong>Calibration de Platt</strong> : correction des probabilités par une régression logistique sur le score, sans changer l'ordre des établissements.</li>
+<li><strong>Pli</strong> : une étape de la validation, qui apprend sur les années passées et valide sur l'année suivante.</li>
+</ul>
 <h2 id="Annexe.-Reproduire">Annexe. Reproduire<a class="anchor-link" href="#Annexe.-Reproduire">¶</a></h2><p><strong>Ce notebook.</strong> Après <code>python -m pip install -r requirements.txt</code>, depuis la racine du dépôt :</p>
 <div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>nbconvert<span class="w"> </span>--to<span class="w"> </span>notebook<span class="w"> </span>--execute<span class="w"> </span>--inplace<span class="w"> </span>notebooks/rapport_complet.ipynb
-python<span class="w"> </span>-m<span class="w"> </span>nbconvert<span class="w"> </span>--to<span class="w"> </span>html<span class="w"> </span>--no-input<span class="w"> </span>--TagRemovePreprocessor.enabled<span class="o">=</span>True<span class="w"> </span>--TagRemovePreprocessor.remove_all_outputs_tags<span class="o">=</span>controle<span class="w"> </span>notebooks/rapport_complet.ipynb
+python<span class="w"> </span>-m<span class="w"> </span>nbconvert<span class="w"> </span>--to<span class="w"> </span>html<span class="w"> </span>--template<span class="w"> </span>notebooks/sommaire<span class="w"> </span>--no-input<span class="w"> </span>--TagRemovePreprocessor.enabled<span class="o">=</span>True<span class="w"> </span>--TagRemovePreprocessor.remove_all_outputs_tags<span class="o">=</span>controle<span class="w"> </span>notebooks/rapport_complet.ipynb
 </pre></div>
-<p>La seconde commande écrit la version HTML, sans le code.</p>
+<p>La seconde commande écrit la version HTML, sans le code et avec un sommaire (gabarit <code>notebooks/sommaire/</code>).</p>
 <p><strong>Tout le projet.</strong> Les scripts de <code>scripts/</code> se lancent dans l'ordre de leur numéro ; les commandes complètes sont dans le <code>README.md</code>. Le script <code>12_test.py</code> a été lancé une seule fois et refuse un second lancement.</p>
-<p><strong>Les décisions.</strong> Chaque règle, avec sa justification et ses chiffres, est dans <code>docs/decisions.md</code>.</p>
+<p><strong>Où trouver quoi.</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Dossier</th>
+<th style="text-align:left">Contenu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>docs/decisions.md</code></td>
+<td style="text-align:left">chaque règle, avec sa justification et ses chiffres</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>docs/nettoyage_donnees.md</code>, <code>docs/dictionnaire.md</code></td>
+<td style="text-align:left">nettoyage et dictionnaire des colonnes</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>resultats/01</code> à <code>05</code></td>
+<td style="text-align:left">qualité, pré-analyse, exploration, références, cases vides</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>resultats/06_modeles/</code></td>
+<td style="text-align:left">journal des expériences et scores de chaque pli</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>resultats/06_test/</code>, <code>07</code> et <code>08</code></td>
+<td style="text-align:left">test, sous-groupes, réapprentissage, coefficients</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>resultats/09_apres_test/</code> et <code>10</code></td>
+<td style="text-align:left">analyses après le test, reprise depuis zéro</td>
+</tr>
+</tbody>
+</table>
 </div>
 </div>
 </div>
@@ -9598,7 +9799,7 @@ python<span class="w"> </span>-m<span class="w"> </span>nbconvert<span class="w"
 <div class="jp-OutputArea jp-Cell-outputArea">
 <div class="jp-OutputArea-child">
 <div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output" data-mime-type="text/html" tabindex="0">
-<style>.t15 th:first-child, .t15 td:first-child {text-align: left !important}</style><p><b>Tableau 15.</b> Versions utilisées (Python 3.14).</p><table border="1" class="dataframe t15">
+<style>.t16 th:first-child, .t16 td:first-child {text-align: left !important}</style><p><b>Tableau 16.</b> Versions utilisées (Python 3.14).</p><table border="1" class="dataframe t16">
 <thead>
 <tr style="text-align: right;">
 <th>Bibliothèque</th>
@@ -9654,13 +9855,49 @@ python<span class="w"> </span>-m<span class="w"> </span>nbconvert<span class="w"
 <td>nbconvert</td>
 <td>7.17.1</td>
 </tr>
+<tr>
+<td>streamlit</td>
+<td>1.63.0</td>
+</tr>
+<tr>
+<td>altair</td>
+<td>6.2.2</td>
+</tr>
 </tbody>
 </table><p><small>Source : <code>requirements.txt</code></small></p>
 </div>
 </div>
 </div>
 </div>
-</div>
+</div><script>
+(() => {
+  const titres = [...document.querySelectorAll("main h2[id], main h3[id]")];
+  const nav = document.createElement("nav");
+  nav.id = "sommaire";
+  nav.setAttribute("aria-label", "Sommaire");
+  const liens = titres.map(t => {
+    const a = document.createElement("a");
+    a.href = "#" + encodeURIComponent(t.id);
+    a.textContent = t.textContent.replace("¶", "").trim();
+    if (t.tagName === "H3") a.className = "sous";
+    nav.append(a);
+    return a;
+  });
+  document.body.append(nav);
+  const suivre = () => {
+    let i = 0;
+    titres.forEach((t, k) => { if (t.getBoundingClientRect().top < 120) i = k; });
+    let partie = i;
+    while (partie > 0 && titres[partie].tagName === "H3") partie--;
+    liens.forEach((a, k) => a.classList.toggle("actif", k === i));
+    for (let k = 0, p = 0; k < titres.length; k++) {
+      if (titres[k].tagName === "H2") p = k; else liens[k].classList.toggle("ouvert", p === partie);
+    }
+  };
+  document.addEventListener("scroll", suivre, { passive: true });
+  suivre();
+})();
+</script>
 </main>
 </body>
 </html>

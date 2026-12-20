@@ -1,0 +1,50 @@
+{#- Gabarit nbconvert de la version HTML : sommaire fixe à gauche et largeur de lecture. -#}
+{%- extends 'lab/index.html.j2' -%}
+{%- block html_head_css -%}
+{{ super() }}
+<style>
+body.jp-Notebook { max-width: none; }
+main { max-width: 980px; margin: 0 auto !important; }
+#sommaire { position: fixed; top: 24px; left: 20px; width: 250px; max-height: calc(100vh - 48px); overflow-y: auto;
+  font: 14px/1.4 system-ui, sans-serif; border: 1px solid #dfe3e8; border-radius: 6px; padding: 10px 0; background: #fff; }
+#sommaire a { display: block; padding: 5px 14px; color: #2b2b28; text-decoration: none; }
+#sommaire a.sous { display: none; padding: 3px 14px 3px 28px; font-size: 13px; color: #55544e; }
+#sommaire a.sous.ouvert { display: block; }
+#sommaire a:hover { background: #f2f5f9; }
+#sommaire a.actif { background: #1f5fae; color: #fff; }
+@media (min-width: 1250px) { main { margin-left: max(290px, calc((100vw - 980px) / 2)) !important; } }
+@media (max-width: 1249px), print { #sommaire { display: none; } }
+</style>
+{%- endblock html_head_css -%}
+{%- block body_footer -%}
+<script>
+(() => {
+  const titres = [...document.querySelectorAll("main h2[id], main h3[id]")];
+  const nav = document.createElement("nav");
+  nav.id = "sommaire";
+  nav.setAttribute("aria-label", "Sommaire");
+  const liens = titres.map(t => {
+    const a = document.createElement("a");
+    a.href = "#" + encodeURIComponent(t.id);
+    a.textContent = t.textContent.replace("¶", "").trim();
+    if (t.tagName === "H3") a.className = "sous";
+    nav.append(a);
+    return a;
+  });
+  document.body.append(nav);
+  const suivre = () => {
+    let i = 0;
+    titres.forEach((t, k) => { if (t.getBoundingClientRect().top < 120) i = k; });
+    let partie = i;
+    while (partie > 0 && titres[partie].tagName === "H3") partie--;
+    liens.forEach((a, k) => a.classList.toggle("actif", k === i));
+    for (let k = 0, p = 0; k < titres.length; k++) {
+      if (titres[k].tagName === "H2") p = k; else liens[k].classList.toggle("ouvert", p === partie);
+    }
+  };
+  document.addEventListener("scroll", suivre, { passive: true });
+  suivre();
+})();
+</script>
+{{ super() }}
+{%- endblock body_footer -%}

@@ -146,20 +146,30 @@ def definitions():
     v = pd.read_csv(RESULTATS / "09_apres_test/tableaux/variantes_lecture.csv").query("population == 'toutes'")
     assert len(v) == 15 and (v["E069"] > v["regle_naive"]).all()
     v = pd.concat([v[v["variante"] == "base"], v[v["variante"] != "base"].sort_values("E069", ascending=False)])
-    fig, ax = plt.subplots(figsize=(2.9, 2.3))
+    noms = {
+        "base": "définition retenue", "avec_restructurations": "restructurations gardées",
+        "avec_hors_champ": "sites sans lit ni place", "sans_suite_non_confirmable": "sorties à confirmer retirées",
+        "fermeture_non_sortie": "fermeture en cours d'année", "poids_1_3": "poids de la partielle : 1/3",
+        "poids_1": "poids de la partielle : 1", "seuil_365": "taille minimale : 365",
+        "reference_mediane": "référence : médiane", "ecart_10": "seuil : −10 points", "tukey": "seuil : Tukey",
+        "compensation_80": "compensation 80 %", "sans_fusions": "sans la règle des fusions",
+        "ancienne_regle": "règle du groupe", "sans_reprise": "sans la règle de reprise",
+    }
+    fig, ax = plt.subplots(figsize=(3.5, 2.6))
     y = range(15)
     ax.hlines(y, v["regle_naive"], v["E069"], color="#cfcdc6", linewidth=1.3, zorder=1)
     for colonne, couleur, nom, forme in (("hasard", GRIS, "hasard", "|"), ("regle_naive", ORANGE, "taille", "s"),
                                          ("E069", BLEU, "modèle", "o")):
         ax.scatter(v[colonne], y, color=couleur, s=19, marker=forme, label=nom, zorder=2)
-    ax.set_yticks([0], ["définition\nretenue"])
+    ax.set_yticks(y, [noms[x] for x in v["variante"]], fontsize=7)
+    ax.get_yticklabels()[0].set_fontweight("bold")
     ax.axhline(0.5, color="#b5b4ae", linewidth=0.7)
     ax.set_ylim(14.6, -0.7)
     ax.set(xlim=(0, 0.25), xlabel="PR-AUC au test")
     ax.set_xticks([0, 0.1, 0.2], ["0", "0,1", "0,2"])
     ax.tick_params(axis="y", length=0)
     ax.spines["left"].set_visible(False)
-    ax.legend(ncol=3, frameon=False, loc="lower center", bbox_to_anchor=(0.4, 0.98), handletextpad=0.1,
+    ax.legend(ncol=3, frameon=False, loc="lower center", bbox_to_anchor=(0.3, 0.98), handletextpad=0.1,
               columnspacing=0.9, fontsize=8.5)
     fig.tight_layout(pad=0.1)
     enregistrer(fig, "definitions.pdf")

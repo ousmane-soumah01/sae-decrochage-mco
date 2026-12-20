@@ -84,9 +84,9 @@ Ratio qui n'existe pas & laissé vide pour les arbres qui l'acceptent, sinon mé
 \foreach \i/\j in {0/1,1/2,2/3} \draw[-{Latex},thick,gris] (n\i)--(n\j);
 \end{tikzpicture}\par}\vspace{1ex}
 \begin{itemize}
-\item \textbf{Garder un ajout} (réglages, variables du passé, calibration) : il gagne sur au moins 4 années de validation sur 5.
-\item \textbf{Être candidat :} battre la taille seule et le hasard.
-\item \textbf{Être choisi :} la meilleure PR-AUC ; presque à égalité, le plus simple.
+\item \textbf{Garder un ajout} (réglages, variables du passé, calibration) : il gagne en moyenne et sur au moins 4 années de validation sur 5.
+\item \textbf{Être candidat :} battre la taille seule en PR-AUC et le hasard en score de Brier.
+\item \textbf{Être choisi :} la meilleure PR-AUC ; à moins d'une erreur type de l'écart, le plus simple.
 \end{itemize}
 {\small\color{gris} Surapprentissage : Parzen avec le passé, 0,979 à l'entraînement et 0,146 en validation.\par}}
 % 9
@@ -107,8 +107,9 @@ Locaux & ACP + Parzen & 0,164 & 0,759\\\midrule
 \end{itemize}}
 % 10
 \slide{Au test : net contre le hasard, modeste contre la taille}{%
-\centering\includegraphics[width=\linewidth]{figures/resultat.pdf}\par\vspace{.8ex}
-\retenir{\textbf{3,4 fois} le hasard. Contre la taille, l'intervalle contient 0 : \textbf{à confirmer}.}}
+\centering\includegraphics[width=.93\linewidth]{figures/resultat.pdf}\par\vspace{.2ex}
+\retenir{\textbf{3,4 fois} le hasard. Contre la taille, l'intervalle contient 0 : \textbf{à confirmer}.}
+{\small\color{gris} Écarts calculés avant l'arrondi des scores. Les deux dernières années validées : 0,172 en moyenne.\par}}
 % 11
 \slide{Pourquoi garder ce modèle, 11\textsuperscript{e} sur 14 au test ?}{%
 {\centering\small\begin{tabular}{@{}lrrrr@{}}
@@ -146,8 +147,8 @@ Forte baisse l'année d'avant & 52~\% & 6~\% & 47~\% & 5~\%\\\bottomrule
 \end{itemize}}
 % 14
 \slide{Le résultat tient, avec des limites claires}{%
-\begin{minipage}[c]{.50\linewidth}\includegraphics[width=\linewidth]{figures/definitions.pdf}\end{minipage}\hfill
-\begin{minipage}[c]{.46\linewidth}\small
+\begin{minipage}[c]{.58\linewidth}\includegraphics[width=\linewidth]{figures/definitions.pdf}\end{minipage}\hfill
+\begin{minipage}[c]{.40\linewidth}\small
 \textbf{\color{bleu}Ce qui tient}
 \begin{itemize}
 \item Devant la taille seule avec les 15 définitions du décrochage.
